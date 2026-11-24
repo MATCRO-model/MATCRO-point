@@ -38,7 +38,8 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
 Writing code that extracts a point from a gridded dataset is fine, but the
 result must (1) pass `matcro_point.checks.check_case` without errors, with any
 warnings explained to the user, and (2) be compared on one known point with an
-existing, trusted extraction before it is used for experiments. Typical silent
+existing, trusted extraction before it is used for experiments. `examples/japan_1km_points/extract_points.py` is a worked example of such an
+adapter; its extracted data must not be committed. Typical silent
 mistakes: latitude row order, time axis decoding, 29 February, units, masked
 cells replaced by neighbours. Never turn checks off to make a run pass.
 

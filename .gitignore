@@ -25,3 +25,6 @@ example_output/
 
 # Private words for scripts/prepublish_check.py
 .prepublish-deny.txt
+
+# Extracted Japan 1-km example data: not redistributable without checking the data terms
+examples/japan_1km_points/data/

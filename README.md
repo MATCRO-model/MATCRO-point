@@ -97,6 +97,7 @@ When MATCRO changes, follow [docs/upgrading.md](docs/upgrading.md).
 | `matcro_point/point.py`, `params.py` | `PointCase`, `run_point`, daily tables, crop parameter files |
 | `matcro_point/formats/station_csv.py` | Station folders (`meteo.csv`, `site.csv`, setting file) |
 | `examples/synthetic_station/` | Invented weather in the station-folder format, run script, expected results |
+| `examples/japan_1km_points/` | Adapter that extracts five real points from a Japan 1-km input set (data not included), run script, results |
 | `docs/` | Inputs, outputs, compilers, upgrading, verification, publishing |
 | `scripts/prepublish_check.py` | Scan for local paths, private words and copied MATCRO statements before publishing |
 | `.github/workflows/tests.yml` | CI: offline tests on Linux/macOS/Windows; build tests when a MATCRO deploy key is configured |
