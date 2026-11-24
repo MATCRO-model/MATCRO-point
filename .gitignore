@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+
+# Generated kernels, objects and libraries never belong in this repository:
+# they are derived from your own copy of the MATCRO source.
+*.mod
+*.obj
+*.o
+*.dll
+*.so
+*.dylib
+*.lib
+*.exp
+*.pdb
+matcro-builds/
+*.log

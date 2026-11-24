@@ -1,0 +1,114 @@
+"""Command line: python -m matcro_runner <command> --help
+
+Every command prints JSON on stdout (progress goes to stderr), so the output can
+be read by scripts and AI assistants.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+
+
+def _print(value):
+    print(json.dumps(value, indent=2, default=str))
+
+
+def cmd_check_source(args):
+    from . import source, generate
+    info = source.check(args.matcro_src)
+    src = Path(info['src'])
+    try:
+        generate.generate(source.normalized_text(src / 'MATCRO.f90'),
+                          source.normalized_text(src / 'SUB_CROP.f90'))
+        info['generator_rules'] = 'match'
+    except generate.SourceChanged as exc:
+        info['generator_rules'] = 'changed: %s' % exc
+    _print(info)
+    return 0 if info['reviewed'] and info['generator_rules'] == 'match' else 1
+
+
+def cmd_build(args):
+    from . import build
+    directory = build.build(args.matcro_src, compiler=args.compiler, root=args.build_root,
+                            bounds_check=not args.no_bounds_check,
+                            allow_unreviewed=args.allow_unreviewed, rebuild=args.rebuild)
+    record = json.loads((directory / build.RECORD).read_text(encoding='utf-8'))
+    _print({'build_dir': str(directory), 'matcro': record['matcro']['reviewed'],
+            'git_commit': record['matcro']['git_commit'], 'compiler': record['compiler']})
+    return 0
+
+
+def cmd_selftest(args):
+    from . import selftest
+    from .kernel import Kernel
+    report = selftest.run(Kernel(args.build), args.params)
+    _print(report)
+    return 0 if report['passed'] else 1
+
+
+def cmd_run_station(args):
+    from .formats import station_csv
+    from .kernel import Kernel
+    from .point import run_point
+    kernel = Kernel(args.build)
+    case = station_csv.load_case(args.folder, args.params, setting=args.setting,
+                                 names=kernel.parameter_names)
+    result = run_point(kernel, case, allow_unverified_crop=args.allow_unverified_crop)
+    if args.daily:
+        result.write_csv(args.daily)
+    summary = result.summary()
+    if args.summary:
+        Path(args.summary).write_text(json.dumps(summary, indent=2), encoding='utf-8')
+    _print(summary)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='matcro-runner', description=__doc__)
+    parser.add_argument('--version', action='version', version=__version__)
+    sub = parser.add_subparsers(dest='command')
+
+    p = sub.add_parser('check-source', help='fingerprint a MATCRO source tree and test the generator rules')
+    p.add_argument('--matcro-src', required=True, help='MATCRO repository root or its SRC directory')
+    p.set_defaults(func=cmd_check_source)
+
+    p = sub.add_parser('build', help='generate and compile the kernel library')
+    p.add_argument('--matcro-src', required=True)
+    p.add_argument('--compiler', default='auto', help='auto, gfortran, ifx, ifort or a full path')
+    p.add_argument('--build-root', help='parent of build directories (default: per-user cache)')
+    p.add_argument('--no-bounds-check', action='store_true', help='faster; omit array bounds checks')
+    p.add_argument('--allow-unreviewed', action='store_true',
+                   help='development only: build a MATCRO revision that has not been reviewed')
+    p.add_argument('--rebuild', action='store_true')
+    p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser('selftest', help='consistency checks on a synthetic point')
+    p.add_argument('--build', required=True, help='build directory printed by `build`')
+    p.add_argument('--params', required=True, help='crop parameter file, e.g. <MATCRO>/PRM/Soybeans.txt')
+    p.set_defaults(func=cmd_selftest)
+
+    p = sub.add_parser('run-station', help='run one station folder (meteo.csv, site.csv, setting file)')
+    p.add_argument('--build', required=True)
+    p.add_argument('--folder', required=True)
+    p.add_argument('--params', required=True)
+    p.add_argument('--setting', help='setting file (default: <folder>/setting_original.txt)')
+    p.add_argument('--daily', help='write the daily table to this CSV')
+    p.add_argument('--summary', help='write the summary JSON here as well')
+    p.add_argument('--allow-unverified-crop', action='store_true')
+    p.set_defaults(func=cmd_run_station)
+
+    args = parser.parse_args(argv)
+    if not getattr(args, 'func', None):
+        parser.print_help()
+        return 2
+    try:
+        return args.func(args)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print('error: %s' % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "reviewed": [
+    {
+      "id": "main-4e7c079",
+      "git_commit": "4e7c0792ff9e94413cff95fa6b8cdc8fc5964791",
+      "reviewed_on": "2026-11-24",
+      "notes": "MATCRO-developmental main after reverting OpenMP. Generator rules checked against this revision; verified against the farmer-dashboard ifx kernel and the gfortran sensitivity-analysis executable.",
+      "files": {
+        "FNC.f90": "674808137e05add0dfa7b8fc0c1d48332d21fb784a5ef2c6fe029e2481e8e092",
+        "MATCRO.f90": "3904f98059413fc86832c9094de421990d03d125803b5ee3ff96af9ed7889d19",
+        "param.inc": "6a4cce58602961db0b5436b9600f74d6e9c30ce12ddc1431f4e2fe5cc213d2c8",
+        "SUB_CROP.f90": "9fb0d815b75d50b20f2af09a3b88f6b0b84d21727ce20e26945805a0e34241fe",
+        "SUB_IO.f90": "53ff543cbf1aeb98345c36d58f8e352400d1853eeee3d93d9c79c9a1fe0da990",
+        "SUB_PHSYN.f90": "903b7853eae6854ff60583bf375c8b9ded4e24a76a6512899cb53e2032e6eae2",
+        "SUB_RAD.f90": "2830da03187308e5a353425efdd952930b595249ede9d87dc44c9e3051c4a140",
+        "SUB_SOIL.f90": "37df9b390f8e2812d9faf7aaab7d1978c767f821c889b6643e468a391b933624",
+        "SUB_TINTERP.f90": "0a5b263ba908239838c82556571ce52169bca9f0b6ba59812a6806e85e0f632e"
+      }
+    }
+  ]
+}

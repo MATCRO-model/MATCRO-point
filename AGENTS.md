@@ -1,0 +1,51 @@
+# Instructions for AI assistants
+
+This repository builds the MATCRO crop model from the **user's own copy of the
+MATCRO source** and runs single-point simulations. Reply in the user's language.
+
+## Before running anything
+
+1. Ask where the user's MATCRO checkout is (the folder containing `SRC/`), which
+   compiler they have (`gfortran`, `ifx`, `ifort`; macOS: gfortran only, see
+   [docs/compilers.md](docs/compilers.md)) and where they want results written.
+2. Run `python -m matcro_runner check-source --matcro-src <path>`. If
+   `reviewed` is null or `generator_rules` is not `match`, stop and explain: the
+   source differs from every reviewed revision. Do not pass `--allow-unreviewed`
+   unless the user is developing the runner and says so.
+3. `build`, then `selftest` with the user's crop parameter file. Report the build
+   directory, MATCRO commit and compiler; they belong in every result description.
+
+## Running and reading results
+
+- Inputs: [docs/inputs.md](docs/inputs.md). Outputs, units and caveats:
+  [docs/outputs.md](docs/outputs.md). Read both before writing analysis code.
+- Prefer the Python API (`matcro_runner.point.run_point`, `Kernel.run` for many
+  points) and keep each experiment's inputs, parameter changes and the summary
+  JSON together, so the run can be repeated.
+- Parameter changes: `CropParameters.copy(NAME=value)`. Names are the Fortran
+  names in `kernel.parameter_names`; file labels also work.
+
+## Scientific guardrails (do not skip)
+
+- Never edit the user's MATCRO source or input data. Never fill missing weather
+  with zeros or copies; report it.
+- Results differ slightly between compilers and flags. Compare scenarios only
+  within one build; state the build when reporting.
+- Model day d is day-of-year d of a 365-day year; there is no 29 February. Day 1's
+  "previous day" is day 365 of the same forcing array (MATCRO behaviour).
+- The cumulative GPP−RSP is not yield; `WSO` is the storage organ pool, and the
+  harvested yield is `harvests[i]['yld']`.
+- One-at-a-time scenario effects are not additive; do not sum them.
+- Only Soybeans is verified. Other crops need `allow_unverified_crop=True`;
+  say they are unverified.
+- A model sensitivity is not an agronomic finding; say what was varied and
+  which sites, years and parameter file were used.
+
+## Developing this repository
+
+Code in `matcro_runner/` (Python 3.8+, NumPy only); tests:
+`python -m unittest discover -s tests -t .` (set `MATCRO_SRC` to include build
+tests). **Never commit MATCRO source, generated Fortran, libraries, input data,
+observations, user names, host names or local paths.** Generated files belong
+in build directories only. When MATCRO changes, follow
+[docs/upgrading.md](docs/upgrading.md).
