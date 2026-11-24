@@ -38,6 +38,13 @@ python -m matcro_runner selftest --build <build_dir printed above> \
     --params /path/to/MATCRO-developmental/PRM/Soybeans.txt
 ```
 
+Try the synthetic example ([examples/synthetic_station](examples/synthetic_station/README.md);
+invented weather, for checking the setup and learning the input format):
+
+```bash
+python examples/synthetic_station/run_example.py --build <build_dir>     --params /path/to/MATCRO-developmental/PRM/Soybeans.txt
+```
+
 From Python:
 
 ```python
@@ -80,7 +87,8 @@ When MATCRO changes, follow [docs/upgrading.md](docs/upgrading.md).
 | `matcro_runner/kernel.py` | Raw array interface to the library |
 | `matcro_runner/point.py`, `params.py` | `PointCase`, `run_point`, daily tables, crop parameter files |
 | `matcro_runner/formats/station_csv.py` | Station folders (`meteo.csv`, `site.csv`, setting file) |
-| `docs/` | Outputs, compilers, upgrading, verification |
+| `examples/synthetic_station/` | Invented weather in the station-folder format, run script, expected results |
+| `docs/` | Inputs, outputs, compilers, upgrading, verification |
 | `tests/` | `python -m unittest discover -s tests -t .` |
 
 ## License

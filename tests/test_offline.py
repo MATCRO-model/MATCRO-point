@@ -105,6 +105,19 @@ class StationFolder(Temp):
         self.assertEqual(len(case.fingerprint()), 64)
 
 
+class SyntheticExample(unittest.TestCase):
+    def test_example_folder_loads(self):
+        folder = Path(__file__).resolve().parents[1] / 'examples' / 'synthetic_station'
+        names = ['p%d' % i for i in range(3)]
+        params = CropParameters(np.ones(3), ['X0', 'X1', 'X2'], names)
+        case = station_csv.load_case(folder, params, setting=folder / 'setting.txt')
+        case.validate()
+        self.assertEqual((case.year, case.start_doy, case.end_doy, case.planting_doy), (2001, 1, 365, 140))
+        self.assertEqual((case.longitude, case.latitude), (138.0, 36.0))
+        self.assertAlmostEqual(case.forcing[3, 3], 12.0 / 86400.0)   # day 4 rain in kg m-2 s-1
+        self.assertAlmostEqual(case.forcing[0, 0] - 273.15, 5.239894, places=6)
+
+
 class CommandLine(unittest.TestCase):
     def test_help_exits_cleanly(self):
         with self.assertRaises(SystemExit) as caught:

@@ -14,6 +14,9 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
    unless the user is developing the runner and says so.
 3. `build`, then `selftest` with the user's crop parameter file. Report the build
    directory, MATCRO commit and compiler; they belong in every result description.
+4. To show the input format or confirm the setup, run
+   `examples/synthetic_station/run_example.py` and compare with its README. Its
+   weather is invented: never present its numbers as results about a place.
 
 ## Running and reading results
 

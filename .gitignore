@@ -19,3 +19,6 @@ dist/
 *.pdb
 matcro-builds/
 *.log
+
+# Example outputs written by run_example.py
+example_output/
