@@ -5,8 +5,9 @@ Build and run single-point simulations of the MATCRO crop model
 [Yusara et al., 2025](https://gmd.copernicus.org/articles/18/8801/2025/)) on a
 laptop or a server, from Python or the command line, without NetCDF-Fortran.
 
-> Status: 0.1, Soybeans verified on Windows with Intel ifx. gfortran, Linux and
-> macOS builds are supported by the code but not yet verified.
+> Status: 0.1, Soybeans verified on Windows with Intel ifx and with gfortran
+> (WinLibs GCC 16.2). Linux and macOS builds are supported by the code but not
+> yet verified.
 
 **You need your own copy of the MATCRO source code; this repository does not
 contain it.** At build time the runner reads your `SRC/`, checks that it is a

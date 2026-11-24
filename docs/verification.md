@@ -2,7 +2,8 @@
 
 ## main-4e7c079 (2026-11-24, runner 0.1.0, generator 1)
 
-Runner built on Windows 11 with Intel ifx 2026.1.1, default flags.
+Runner built on Windows 11 with Intel ifx 2026.1.1 and with gfortran 16.2.0
+(WinLibs r2, UCRT), default flags.
 
 1. **Against an earlier ifx point kernel** (same compiler and flags, generated
    from an older checkout whose science files differ only by OpenMP directives
@@ -19,8 +20,13 @@ Runner built on Windows 11 with Intel ifx 2026.1.1, default flags.
    organ pools, reserves, height, rooting depth) including the crop state at harvest.
    SLN was not compared: the reference trace records it before it is updated in
    the step, the runner at day end.
-3. `selftest` passes (stop/resume/diagnostics/future-weather consistency).
+   The gfortran runner build gives the same bounds against this reference
+   (yield 1.4e-11, day-end states below 5e-15).
+3. **ifx build against gfortran build of the runner**, same 26 experiments: not
+   bit-identical; largest relative difference 1.7e-14 (daily GPP/RSP), below
+   1e-14 in every day-end state, 1e-15 in yield.
+4. `selftest` and the test suite pass with both builds.
 
-Not yet verified: gfortran builds of the runner, Linux, macOS, irrigation,
+Not yet verified: Linux, macOS, irrigation,
 multi-year runs and crops other than Soybeans. The reference inputs and outputs
 are research data and are not part of this repository.
