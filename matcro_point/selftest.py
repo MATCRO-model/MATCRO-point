@@ -4,10 +4,11 @@ Checks that need only a built kernel and a crop parameter file:
 1. a full season runs, harvests once and gives finite state;
 2. stopping at day e reproduces the full run's day-e state exactly;
 3. resuming from a saved state reproduces the uninterrupted run exactly;
-4. recording diagnostics does not change any state or output;
+4. recording diagnostics or hourly steps does not change any state or output,
+   and the last hourly step of each day equals the day-end state;
 5. weather after the stopping day is not read (NaN there changes nothing),
    apart from the documented next-day Tmin interpolation boundary.
-These are consistency checks of the runner, not a validation of MATCRO.
+These are consistency checks of MATCRO-point, not a validation of MATCRO.
 """
 from collections import OrderedDict
 
@@ -65,6 +66,11 @@ def run(kernel, params_path):
     checks['diagnostics_do_not_change_results'] = bool(
         np.array_equal(plain['state'], raw['state']) and np.array_equal(plain['outputs'], raw['outputs'])
         and np.array_equal(plain['trace'], raw['trace']))
+    steps = kernel.run(forcing=forcing, trace=True, hourly=True, **common)
+    checks['hourly_record_does_not_change_results'] = bool(
+        np.array_equal(steps['state'], raw['state']) and np.array_equal(steps['trace'], raw['trace']))
+    last = steps['hourly'][0, :, -1, :kernel.nstate]
+    checks['last_hourly_step_equals_day_end_state'] = bool(np.array_equal(last, raw['trace'][0]))
     end = 220
     blind = forcing.copy()
     blind[:, end:, :] = np.nan

@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "matcro-runner"
+name = "matcro-point"
 description = "Build and run single-point MATCRO crop model simulations from your own copy of the MATCRO source"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -12,13 +12,13 @@ dependencies = ["numpy"]
 dynamic = ["version"]
 
 [project.scripts]
-matcro-runner = "matcro_runner.cli:main"
+matcro-point = "matcro_point.cli:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "matcro_runner.__version__" }
+version = { attr = "matcro_point.__version__" }
 
 [tool.setuptools.packages.find]
-include = ["matcro_runner*"]
+include = ["matcro_point*"]
 
 [tool.setuptools.package-data]
-matcro_runner = ["reviewed_sources.json", "fortran/*.f90"]
+matcro_point = ["reviewed_sources.json", "fortran/*.f90"]

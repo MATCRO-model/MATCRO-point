@@ -1,9 +1,10 @@
-"""Command line: python -m matcro_runner <command> --help
+"""Command line: python -m matcro_point <command> --help
 
 Every command prints JSON on stdout (progress goes to stderr), so the output can
 be read by scripts and AI assistants.
 """
 import argparse
+import os
 import json
 import sys
 from pathlib import Path
@@ -27,6 +28,13 @@ def cmd_check_source(args):
         info['generator_rules'] = 'changed: %s' % exc
     _print(info)
     return 0 if info['reviewed'] and info['generator_rules'] == 'match' else 1
+
+
+def cmd_compilers(args):
+    from . import compilers
+    found = [c.describe() for c in compilers.available()]
+    _print({'compilers': found, 'default_from_environment': os.environ.get(compilers.ENV_DEFAULT)})
+    return 0
 
 
 def cmd_build(args):
@@ -55,9 +63,12 @@ def cmd_run_station(args):
     kernel = Kernel(args.build)
     case = station_csv.load_case(args.folder, args.params, setting=args.setting,
                                  names=kernel.parameter_names)
-    result = run_point(kernel, case, allow_unverified_crop=args.allow_unverified_crop)
+    result = run_point(kernel, case, hourly=bool(args.hourly),
+                       allow_unverified_crop=args.allow_unverified_crop)
     if args.daily:
         result.write_csv(args.daily)
+    if args.hourly:
+        result.write_hourly_csv(args.hourly)
     summary = result.summary()
     if args.summary:
         Path(args.summary).write_text(json.dumps(summary, indent=2), encoding='utf-8')
@@ -66,7 +77,7 @@ def cmd_run_station(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='matcro-runner', description=__doc__)
+    parser = argparse.ArgumentParser(prog='matcro-point', description=__doc__)
     parser.add_argument('--version', action='version', version=__version__)
     sub = parser.add_subparsers(dest='command')
 
@@ -74,9 +85,14 @@ def main(argv=None):
     p.add_argument('--matcro-src', required=True, help='MATCRO repository root or its SRC directory')
     p.set_defaults(func=cmd_check_source)
 
+    p = sub.add_parser('compilers', help='list installed Fortran compilers')
+    p.set_defaults(func=cmd_compilers)
+
     p = sub.add_parser('build', help='generate and compile the kernel library')
     p.add_argument('--matcro-src', required=True)
-    p.add_argument('--compiler', default='auto', help='auto, gfortran, ifx, ifort or a full path')
+    p.add_argument('--compiler', default='auto',
+                   help='gfortran, ifx, ifort or a full path; auto = $MATCRO_POINT_COMPILER, '
+                        'else the only installed compiler')
     p.add_argument('--build-root', help='parent of build directories (default: per-user cache)')
     p.add_argument('--no-bounds-check', action='store_true', help='faster; omit array bounds checks')
     p.add_argument('--allow-unreviewed', action='store_true',
@@ -95,6 +111,7 @@ def main(argv=None):
     p.add_argument('--params', required=True)
     p.add_argument('--setting', help='setting file (default: <folder>/setting_original.txt)')
     p.add_argument('--daily', help='write the daily table to this CSV')
+    p.add_argument('--hourly', help='also record every hourly step and write it to this CSV')
     p.add_argument('--summary', help='write the summary JSON here as well')
     p.add_argument('--allow-unverified-crop', action='store_true')
     p.set_defaults(func=cmd_run_station)

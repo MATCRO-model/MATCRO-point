@@ -54,7 +54,7 @@ class PointCase(object):
         if self.crop not in schema.CROPS:
             problems.append('crop must be one of %s' % (schema.CROPS,))
         elif self.crop not in schema.VERIFIED_CROPS and not allow_unverified_crop:
-            problems.append('crop %s has not been verified with this runner; pass '
+            problems.append('crop %s has not been verified with MATCRO-point; pass '
                             'allow_unverified_crop=True to run it anyway' % self.crop)
         days = range(self.start_doy - 1, self.end_doy)
         missing = [d + 1 for d in days if not np.isfinite(self.forcing[d, :8]).all()]
@@ -79,9 +79,28 @@ PERIOD_DAILY = (['season_id', 'active_steps'] + schema.DIAG_TOTALS +
                 ['normalization_steps', 'wstrs_mean', 'wstrs_min', 'temperature_min', 'temperature_max'])
 
 
+def _write_columns(columns, path):
+    names = list(columns)
+    with open(str(path), 'w', newline='', encoding='utf-8') as handle:
+        writer = csv.writer(handle)
+        writer.writerow(names)
+        for i in range(len(columns[names[0]])):
+            row = []
+            for name in names:
+                value = columns[name][i]
+                if isinstance(value, (int, np.integer)):
+                    row.append(int(value))
+                elif np.isnan(value):
+                    row.append('')
+                else:
+                    row.append(repr(float(value)))
+            writer.writerow(row)
+
+
 class PointResult(object):
     def __init__(self, case, raw, kernel):
         self.case, self.raw, self.build = case, raw, kernel.record
+        self.layout, self.nstate = kernel.layout, kernel.nstate
         self.columns = OrderedDict()
         days = np.arange(case.start_doy, case.end_doy + 1)
         self.columns['model_doy'] = days
@@ -147,9 +166,35 @@ class PointResult(object):
             ('final_dvs', float(self.columns['DVS'][-1])),
             ('matcro_commit', self.build['matcro']['git_commit']),
             ('matcro_reviewed', self.build['matcro']['reviewed']),
-            ('compiler', self.build['compiler']['version']),
-            ('runner_version', self.build['runner_version']),
+            ('compiler', self.build['compiler']['kind'] + ': ' + self.build['compiler']['version']),
+            ('package_version', self.build['package_version']),
             ('input_sha256', self.case.fingerprint())])
+
+    def hourly_columns(self):
+        """Per hourly step (run_point(hourly=True)): model_doy, step 1..24, hour
+        (step midpoint, as MATCRO's CALHOUR), the full carried state after the step
+        and the step's TMP, PRC, RSD, SHM, WND, PRS, GPP, RSP, TSP (MATCRO units)."""
+        if 'hourly' not in self.raw:
+            raise RuntimeError('Run with run_point(..., hourly=True) to record hourly steps')
+        days = np.arange(self.case.start_doy, self.case.end_doy + 1)
+        steps = schema.STEPS_PER_DAY
+        block = self.raw['hourly'][0, days - 1, :, :].reshape(days.size * steps, -1)
+        out = OrderedDict()
+        out['model_doy'] = np.repeat(days, steps)
+        out['step'] = np.tile(np.arange(1, steps + 1), days.size)
+        out['hour'] = (out['step'] - 0.5) * (24.0 / steps)
+        for name, first, length in self.layout:
+            if length == 1:
+                out[name] = block[:, first]
+            else:
+                for k in range(length):
+                    out['%s_%d' % (name, k + 1)] = block[:, first + k]
+        for i, name in enumerate(self.build['contract']['hourly_extra']):
+            out['step_' + name] = block[:, self.nstate + i]
+        return out
+
+    def write_hourly_csv(self, path):
+        _write_columns(self.hourly_columns(), path)
 
     def rows(self):
         names = list(self.columns)
@@ -157,26 +202,23 @@ class PointResult(object):
             yield OrderedDict((n, self.columns[n][i]) for n in names)
 
     def write_csv(self, path):
-        names = list(self.columns)
-        with open(str(path), 'w', newline='', encoding='utf-8') as handle:
-            writer = csv.writer(handle)
-            writer.writerow(names)
-            for i in range(len(self.columns['model_doy'])):
-                writer.writerow(['' if (isinstance(v, float) and np.isnan(v)) else repr(float(v))
-                                 if not isinstance(v, (int, np.integer)) else int(v)
-                                 for v in (self.columns[n][i] for n in names)])
+        _write_columns(self.columns, path)
 
     def to_pandas(self):
         import pandas
         return pandas.DataFrame(self.columns)
 
 
-def run_point(kernel, case, diagnostics=True, allow_unverified_crop=False):
-    """Run one PointCase from MATCRO's initial state; returns a PointResult."""
+def run_point(kernel, case, diagnostics=True, hourly=False, allow_unverified_crop=False):
+    """Run one PointCase from MATCRO's initial state; returns a PointResult.
+
+    The day-end state of every day is always kept (``result.columns``);
+    ``hourly=True`` also keeps every hourly step (``result.hourly_columns()``)."""
     case.validate(allow_unverified_crop)
     raw = kernel.run(year=case.year, params=case.param_array(), latitude=[case.latitude],
                      longitude=[case.longitude], static=case.static()[None, :],
                      forcing=case.forcing[None, :, :], co2_ppm=case.co2_ppm,
                      wind_height_m=case.wind_height_m, start_doy=case.start_doy, end_doy=case.end_doy,
-                     irrigation=case.irrigation, crop=case.crop, trace=True, diagnostics=diagnostics)
+                     irrigation=case.irrigation, crop=case.crop, trace=True, diagnostics=diagnostics,
+                     hourly=hourly)
     return PointResult(case, raw, kernel)

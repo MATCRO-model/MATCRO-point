@@ -1,4 +1,4 @@
-# MATCRO-runner
+# MATCRO-point
 
 Build and run single-point simulations of the MATCRO crop model
 ([Masutomi et al., 2016](https://gmd.copernicus.org/articles/9/4133/2016/);
@@ -10,7 +10,7 @@ laptop or a server, from Python or the command line, without NetCDF-Fortran.
 > yet verified.
 
 **You need your own copy of the MATCRO source code; this repository does not
-contain it.** At build time the runner reads your `SRC/`, checks that it is a
+contain it.** At build time MATCRO-point reads your `SRC/`, checks that it is a
 revision whose extraction rules have been reviewed, generates a small Fortran
 entry from your `MATCRO.f90`, and compiles it together with your unchanged
 science modules into one shared library. Generated code and libraries stay in
@@ -30,11 +30,11 @@ platform, the only choice on macOS), or Intel ifx / ifort (Windows, Linux).
 See [docs/compilers.md](docs/compilers.md).
 
 ```bash
-git clone https://github.com/MATCRO-model/MATCRO-runner.git
-cd MATCRO-runner
-python -m matcro_runner check-source --matcro-src /path/to/MATCRO-developmental
-python -m matcro_runner build --matcro-src /path/to/MATCRO-developmental --compiler gfortran
-python -m matcro_runner selftest --build <build_dir printed above> \
+git clone https://github.com/MATCRO-model/MATCRO-point.git
+cd MATCRO-point
+python -m matcro_point check-source --matcro-src /path/to/MATCRO-developmental
+python -m matcro_point build --matcro-src /path/to/MATCRO-developmental --compiler gfortran
+python -m matcro_point selftest --build <build_dir printed above> \
     --params /path/to/MATCRO-developmental/PRM/Soybeans.txt
 ```
 
@@ -48,9 +48,9 @@ python examples/synthetic_station/run_example.py --build <build_dir>     --param
 From Python:
 
 ```python
-from matcro_runner.kernel import Kernel
-from matcro_runner.params import CropParameters
-from matcro_runner.point import PointCase, run_point
+from matcro_point.kernel import Kernel
+from matcro_point.params import CropParameters
+from matcro_point.point import PointCase, run_point
 
 kernel = Kernel(build_dir)
 params = CropParameters.read('PRM/Soybeans.txt', kernel.parameter_names)
@@ -62,12 +62,15 @@ result.summary(); result.harvests; result.write_csv('daily.csv')
 ```
 
 `Kernel.run` also takes many points at once (arrays of shape `(n, ...)`), a
-start/end model day, and a saved state to continue from.
+start/end model day, and a saved state to continue from. The day-end state of
+every day is always kept; `run_point(..., hourly=True)` (CLI `--hourly file.csv`)
+also keeps every hourly step for debugging. Records above 2 GB per call are
+refused with advice to run the points in chunks.
 
 ## What is checked
 
 - `check-source`: normalized SHA256 of each file in `SRC/` (line endings do not
-  matter) against [reviewed_sources.json](matcro_runner/reviewed_sources.json),
+  matter) against [reviewed_sources.json](matcro_point/reviewed_sources.json),
   and whether every extraction anchor still matches.
 - `selftest`: on a synthetic point, stopping early, resuming, recording
   diagnostics and hiding future weather must all reproduce the full run exactly.
@@ -80,15 +83,17 @@ When MATCRO changes, follow [docs/upgrading.md](docs/upgrading.md).
 
 | Path | Contents |
 |---|---|
-| `matcro_runner/source.py` | Find and fingerprint your MATCRO source; reviewed revisions |
-| `matcro_runner/generate.py` | Extraction rules that generate the native entry, and read-only diagnostic hooks |
-| `matcro_runner/fortran/diagnostics.f90` | Diagnostic recorder (runner code, no MATCRO code) |
-| `matcro_runner/compilers.py`, `build.py` | Compiler discovery, flags, build directories and records |
-| `matcro_runner/kernel.py` | Raw array interface to the library |
-| `matcro_runner/point.py`, `params.py` | `PointCase`, `run_point`, daily tables, crop parameter files |
-| `matcro_runner/formats/station_csv.py` | Station folders (`meteo.csv`, `site.csv`, setting file) |
+| `matcro_point/source.py` | Find and fingerprint your MATCRO source; reviewed revisions |
+| `matcro_point/generate.py` | Extraction rules that generate the native entry, and read-only diagnostic hooks |
+| `matcro_point/fortran/diagnostics.f90` | Diagnostic recorder (this package's code, no MATCRO code) |
+| `matcro_point/compilers.py`, `build.py` | Compiler discovery, flags, build directories and records |
+| `matcro_point/kernel.py` | Raw array interface to the library |
+| `matcro_point/point.py`, `params.py` | `PointCase`, `run_point`, daily tables, crop parameter files |
+| `matcro_point/formats/station_csv.py` | Station folders (`meteo.csv`, `site.csv`, setting file) |
 | `examples/synthetic_station/` | Invented weather in the station-folder format, run script, expected results |
-| `docs/` | Inputs, outputs, compilers, upgrading, verification |
+| `docs/` | Inputs, outputs, compilers, upgrading, verification, publishing |
+| `scripts/prepublish_check.py` | Scan for local paths, private words and copied MATCRO statements before publishing |
+| `.github/workflows/tests.yml` | CI: offline tests on Linux/macOS/Windows; build tests when a MATCRO deploy key is configured |
 | `tests/` | `python -m unittest discover -s tests -t .` |
 
 ## License

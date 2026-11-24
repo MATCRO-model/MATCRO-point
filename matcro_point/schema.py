@@ -29,6 +29,15 @@ def state_layout():
 
 STATE_SIZE = sum(length for _, _, length in state_layout())
 
+# Optional hourly record: the full carried state after each hourly step (after
+# SOIL), followed by these step values in MATCRO's internal units.
+HOURLY_EXTRA = ('TMP', 'PRC', 'RSD', 'SHM', 'WND', 'PRS', 'GPP', 'RSP', 'TSP')
+HOURLY_EXTRA_UNITS = {'TMP': 'K', 'PRC': 'kg m-2 s-1', 'RSD': 'W m-2', 'SHM': 'kg kg-1',
+                      'WND': 'm s-1', 'PRS': 'Pa', 'GPP': 'mol CO2 m-2 s-1',
+                      'RSP': 'mol CO2 m-2 s-1', 'TSP': 'kg m-2 s-1'}
+HOURLY_SIZE = STATE_SIZE + len(HOURLY_EXTRA)
+STEPS_PER_DAY = 86400 // TRES_SECONDS
+
 
 def state_index(name):
     for item, first, _ in state_layout():

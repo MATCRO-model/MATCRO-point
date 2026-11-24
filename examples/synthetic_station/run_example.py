@@ -12,9 +12,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
-from matcro_runner.formats import station_csv  # noqa: E402
-from matcro_runner.kernel import Kernel  # noqa: E402
-from matcro_runner.point import run_point  # noqa: E402
+from matcro_point.formats import station_csv  # noqa: E402
+from matcro_point.kernel import Kernel  # noqa: E402
+from matcro_point.point import run_point  # noqa: E402
 
 
 def main():

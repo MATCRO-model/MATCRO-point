@@ -48,7 +48,7 @@ A `PointCase` is one point and one year.
 
 ## Station folders
 
-`matcro_runner.formats.station_csv.load_case(folder, params)` reads
+`matcro_point.formats.station_csv.load_case(folder, params)` reads
 `meteo.csv`, `site.csv`, a MATCRO setting file and `co2_<year>.txt`, applying
 each `*_MUL`/`*_ADD` from the setting file exactly as MATCRO does
 (value × MUL + ADD in double precision).

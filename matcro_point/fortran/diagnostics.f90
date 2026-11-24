@@ -1,4 +1,4 @@
-! Read-only diagnostic recorder for matcro_runner (no MATCRO code).
+! Read-only diagnostic recorder for matcro_point (no MATCRO code).
 ! Ported from the python_driver recorder; hooks are inserted by generate.instrument().
 ! Python-only recorder. All crop/soil arguments are INTENT(IN).
 ! Buffers and seasonal carries belong to Python; each process calls points serially.

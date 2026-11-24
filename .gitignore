@@ -22,3 +22,6 @@ matcro-builds/
 
 # Example outputs written by run_example.py
 example_output/
+
+# Private words for scripts/prepublish_check.py
+.prepublish-deny.txt

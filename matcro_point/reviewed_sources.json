@@ -5,7 +5,7 @@
       "id": "main-4e7c079",
       "git_commit": "4e7c0792ff9e94413cff95fa6b8cdc8fc5964791",
       "reviewed_on": "2026-11-24",
-      "notes": "MATCRO-developmental main after reverting OpenMP. Generator rules checked against this revision; verified against the farmer-dashboard ifx kernel and the gfortran sensitivity-analysis executable.",
+      "notes": "MATCRO-developmental main after reverting OpenMP. Generator rules checked against this revision; compared with an earlier ifx point kernel and with a gfortran build of the original MATCRO program (docs/verification.md).",
       "files": {
         "FNC.f90": "674808137e05add0dfa7b8fc0c1d48332d21fb784a5ef2c6fe029e2481e8e092",
         "MATCRO.f90": "3904f98059413fc86832c9094de421990d03d125803b5ee3ff96af9ed7889d19",

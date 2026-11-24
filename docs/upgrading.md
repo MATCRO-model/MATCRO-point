@@ -1,6 +1,6 @@
 # When MATCRO changes
 
-The runner extracts the point/day/hour loop from `SRC/MATCRO.f90` and inserts
+MATCRO-point extracts the point/day/hour loop from `SRC/MATCRO.f90` and inserts
 read-only recorder calls into `SUB_CROP.f90`. Science modules are compiled
 unchanged. Two guards stop an unnoticed change:
 
@@ -10,7 +10,7 @@ unchanged. Two guards stop an unnoticed change:
    duplicated anchor raises `SourceChanged` naming it. It also checks that the
    carried state, its initial values, the crop-parameter list (from the `RDPRM`
    call), output initial values and the driver contract (eligibility, day range,
-   cell centre) are what the runner expects.
+   cell centre) are what MATCRO-point expects.
 
 Passing both guards is not proof of equivalence; the reference comparison is.
 
@@ -21,13 +21,13 @@ Passing both guards is not proof of equivalence; the reference comparison is.
 
    | Change | What to review |
    |---|---|
-   | Science module body, same interface | Usually nothing in the runner; rebuild and compare |
+   | Science module body, same interface | Usually nothing here; rebuild and compare |
    | Module arguments | Calls inside the extracted loop come from MATCRO automatically; check the diagnostic hooks in `generate.instrument` |
    | Main loop, initialization, carried state, call order | `generate.py` rules and `schema.STATE_*`; the build record layout follows |
    | New crop parameter | Picked up from `RDPRM`; check parameter files and `params.py` |
    | Only I/O or logging in the main program | Confirm the extracted loop is unaffected |
 
-2. `python -m matcro_runner check-source --matcro-src <new>`; fix rules if needed.
+2. `python -m matcro_point check-source --matcro-src <new>`; fix rules if needed.
 3. Build with `--allow-unreviewed`, run `selftest`, and compare against the
    previous reviewed build and an original MATCRO executable on the same cases
    (the comparison scripts used so far are described in `verification.md`).

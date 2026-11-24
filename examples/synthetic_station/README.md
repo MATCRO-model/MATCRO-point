@@ -11,13 +11,13 @@ one in your own MATCRO copy (`PRM/Soybeans.txt`).
 |---|---|
 | `meteo.csv` | 365 days: `TMP`, `TMX`, `TMN` °C; `PRC` mm/day; `RSD` MJ m-2 day-1; `SHM` kg/kg; `WND` m/s; `PRS` Pa; `OZN` ppb |
 | `site.csv` | Planting day 140, harvest limit 300, thermal requirement 36000 degree hours, soil class 3, 30 kg N/ha |
-| `setting.txt` | Only the fields the runner reads (not a full 288-line MATCRO setting file): year 2001, days 1–365, cell 138.0 E / 36.0 N, rainfed, wind height 10 m, unit conversions |
+| `setting.txt` | Only the fields MATCRO-point reads (not a full 288-line MATCRO setting file): year 2001, days 1–365, cell 138.0 E / 36.0 N, rainfed, wind height 10 m, unit conversions |
 | `co2_2001.txt` | 400 ppm |
 
 ## Run
 
 ```bash
-python -m matcro_runner run-station --build <build dir> --folder examples/synthetic_station \
+python -m matcro_point run-station --build <build dir> --folder examples/synthetic_station \
     --setting examples/synthetic_station/setting.txt \
     --params <your MATCRO>/PRM/Soybeans.txt --daily daily.csv
 python examples/synthetic_station/run_example.py --build <build dir> \

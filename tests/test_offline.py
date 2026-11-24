@@ -7,9 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
-from matcro_runner import cli, generate, schema, source
-from matcro_runner.formats import station_csv
-from matcro_runner.params import CropParameters
+from matcro_point import cli, generate, schema, source
+from matcro_point.formats import station_csv
+from matcro_point.params import CropParameters
 
 
 class Temp(unittest.TestCase):

@@ -7,7 +7,7 @@
 - `harvests`: list of `{slot, yld, laimx, sic, sih}` for every completed harvest;
 - `events`: planting, emergence, flowering, seed filling, allocation and
   senescence transitions and harvest, each with the crop state at that step;
-- `summary()`: key dates, yields and provenance (runner version, MATCRO commit
+- `summary()`: key dates, yields and provenance (package version, MATCRO commit
   and reviewed id, compiler, input SHA256).
 
 ## Daily table
@@ -48,6 +48,17 @@ Diagnostic columns (NaN on days outside the growing season):
 | `temperature_min`, `temperature_max` | °C | Hourly reconstructed air temperature range |
 | `gdd_daily`, `gdd_accumulated` | degree day | Effective thermal time |
 | `forcing_*` | model units | The forcing that was used |
+
+## Hourly table
+
+`run_point(kernel, case, hourly=True)` then `result.hourly_columns()` or
+`result.write_hourly_csv(path)`: one row per hourly step with `model_doy`,
+`step` (1..24), `hour` (step midpoint, as MATCRO's `CALHOUR`), every carried
+state variable after the step (same names as the daily table, plus
+`TAVE5DAY_*`/`TMAX5DAY_*`), and the step values `step_TMP`, `step_PRC`,
+`step_RSD`, `step_SHM`, `step_WND`, `step_PRS` (interpolated forcing) and
+`step_GPP`, `step_RSP` (mol CO2 m-2 s-1), `step_TSP` (kg m-2 s-1). About 12 MB per
+point-year in memory. The last step of each day equals the daily table.
 
 ## Caveats
 

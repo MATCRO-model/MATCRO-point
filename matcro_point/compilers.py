@@ -88,7 +88,7 @@ def _intel_windows_env():
         if vcvars:
             lines.append('call "%s" >nul' % vcvars)
         lines += ['call "%s" intel64 >nul' % intel, 'set']
-        script = Path(tempfile.mkdtemp(prefix='matcro-runner-')) / 'intel_env.cmd'
+        script = Path(tempfile.mkdtemp(prefix='matcro-point-')) / 'intel_env.cmd'
         script.write_text('\r\n'.join(lines) + '\r\n', encoding='mbcs')
         try:
             # /u makes cmd write the `set` output as UTF-16, so non-ASCII paths survive.
@@ -117,31 +117,60 @@ def _version(kind, path, env):
     return lines[0] if lines else 'unknown'
 
 
+ENV_DEFAULT = 'MATCRO_POINT_COMPILER'
+
+
+def _locate(candidate):
+    """Compiler for one name or path, or None when it is not installed."""
+    kind = _kind_of(candidate)
+    env = dict(os.environ)
+    path = candidate if Path(candidate).is_file() else shutil.which(candidate)
+    if path is None and os.name == 'nt' and kind != 'gfortran':
+        intel = _intel_windows_env()
+        if intel:
+            env = intel
+            path = shutil.which(candidate, path=env.get('PATH'))
+    if path is None:
+        return None
+    path = str(Path(path).resolve())
+    if kind == 'gfortran' or os.name != 'nt':
+        env['PATH'] = str(Path(path).parent) + os.pathsep + env.get('PATH', '')
+    elif 'LIB' not in env:
+        intel = _intel_windows_env()
+        if intel:
+            env = intel
+    return Compiler(kind, path, env, _version(kind, path, env))
+
+
+def available():
+    """Every supported compiler found on PATH (or the Windows oneAPI location)."""
+    return [c for c in (_locate(kind) for kind in KINDS) if c is not None]
+
+
 def find(spec='auto'):
-    """Return a Compiler for 'auto', a compiler name, or a path to an executable."""
+    """Return a Compiler for a name, a path, or 'auto'.
+
+    'auto' uses $MATCRO_POINT_COMPILER when set; otherwise it succeeds only when
+    exactly one compiler is installed. With several, it refuses and lists them,
+    because the choice changes results slightly and should be deliberate.
+    """
     spec = spec or 'auto'
-    candidates = KINDS if spec == 'auto' else [spec]
-    for candidate in candidates:
-        kind = _kind_of(candidate)
-        env = dict(os.environ)
-        path = candidate if Path(candidate).is_file() else shutil.which(candidate)
-        if path is None and os.name == 'nt' and kind != 'gfortran':
-            intel = _intel_windows_env()
-            if intel:
-                env = intel
-                path = shutil.which(candidate, path=env.get('PATH'))
-        if path is None:
-            continue
-        path = str(Path(path).resolve())
-        if kind == 'gfortran' or os.name != 'nt':
-            env['PATH'] = str(Path(path).parent) + os.pathsep + env.get('PATH', '')
-        elif 'LIB' not in env:
-            intel = _intel_windows_env()
-            if intel:
-                env = intel
-        return Compiler(kind, path, env, _version(kind, path, env))
-    raise CompilerError('No Fortran compiler found for %r. Install gfortran (see docs/compilers.md) '
-                        'or pass --compiler with the full path.' % spec)
+    if spec == 'auto' and os.environ.get(ENV_DEFAULT):
+        spec = os.environ[ENV_DEFAULT]
+    if spec != 'auto':
+        found = _locate(spec)
+        if found is None:
+            raise CompilerError('Fortran compiler %r not found. See docs/compilers.md.' % spec)
+        return found
+    found = available()
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise CompilerError('No Fortran compiler found. Install gfortran (see docs/compilers.md) '
+                            'or pass --compiler with the full path.')
+    listing = '; '.join('%s: %s (%s)' % (c.kind, c.path, c.version) for c in found)
+    raise CompilerError('Several Fortran compilers found (%s). Choose one with --compiler, or set %s.'
+                        % (listing, ENV_DEFAULT))
 
 
 def command(compiler, sources, include_dir, module_dir, library, bounds_check=True):

@@ -6,12 +6,14 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
 ## Before running anything
 
 1. Ask where the user's MATCRO checkout is (the folder containing `SRC/`), which
-   compiler they have (`gfortran`, `ifx`, `ifort`; macOS: gfortran only, see
-   [docs/compilers.md](docs/compilers.md)) and where they want results written.
-2. Run `python -m matcro_runner check-source --matcro-src <path>`. If
+   compiler they want (`python -m matcro_point compilers` lists them; pass
+   `--compiler` or set `MATCRO_POINT_COMPILER` when there are several; macOS:
+   gfortran only, see [docs/compilers.md](docs/compilers.md)) and where they want
+   results written.
+2. Run `python -m matcro_point check-source --matcro-src <path>`. If
    `reviewed` is null or `generator_rules` is not `match`, stop and explain: the
    source differs from every reviewed revision. Do not pass `--allow-unreviewed`
-   unless the user is developing the runner and says so.
+   unless the user is developing this tool and says so.
 3. `build`, then `selftest` with the user's crop parameter file. Report the build
    directory, MATCRO commit and compiler; they belong in every result description.
 4. To show the input format or confirm the setup, run
@@ -22,9 +24,11 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
 
 - Inputs: [docs/inputs.md](docs/inputs.md). Outputs, units and caveats:
   [docs/outputs.md](docs/outputs.md). Read both before writing analysis code.
-- Prefer the Python API (`matcro_runner.point.run_point`, `Kernel.run` for many
+- Prefer the Python API (`matcro_point.point.run_point`, `Kernel.run` for many
   points) and keep each experiment's inputs, parameter changes and the summary
   JSON together, so the run can be repeated.
+- To inspect a run step by step, use `run_point(..., hourly=True)`; for many
+  points keep the default records off or run in chunks (see docs/outputs.md).
 - Parameter changes: `CropParameters.copy(NAME=value)`. Names are the Fortran
   names in `kernel.parameter_names`; file labels also work.
 
@@ -46,7 +50,7 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
 
 ## Developing this repository
 
-Code in `matcro_runner/` (Python 3.8+, NumPy only); tests:
+Code in `matcro_point/` (Python 3.8+, NumPy only); tests:
 `python -m unittest discover -s tests -t .` (set `MATCRO_SRC` to include build
 tests). **Never commit MATCRO source, generated Fortran, libraries, input data,
 observations, user names, host names or local paths.** Generated files belong

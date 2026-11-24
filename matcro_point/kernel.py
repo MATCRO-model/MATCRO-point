@@ -1,6 +1,6 @@
 """Low-level ctypes access to a built kernel library.
 
-Most users want ``matcro_runner.point.run_point``. This layer passes NumPy
+Most users want ``matcro_point.point.run_point``. This layer passes NumPy
 arrays straight to the generated Fortran entry ``matcro_range`` and returns
 raw arrays; it adds no unit conversion or calendar logic.
 
@@ -20,6 +20,7 @@ from . import schema
 from .build import RECORD, sha256_file
 
 _LOCKS = {}
+MEMORY_LIMIT_BYTES = 2 * 1024 ** 3
 
 
 class KernelError(RuntimeError):
@@ -38,12 +39,14 @@ class Kernel(object):
         self.directory = Path(build_dir).resolve()
         record_path = self.directory / RECORD
         if not record_path.is_file():
-            raise KernelError('No %s in %s; run `matcro-runner build` first' % (RECORD, self.directory))
+            raise KernelError('No %s in %s; run `matcro-point build` first' % (RECORD, self.directory))
         self.record = json.loads(record_path.read_text(encoding='utf-8'))
         library = self.directory / self.record['library']
         if sha256_file(library) != self.record['library_sha256']:
             raise KernelError('Library checksum differs from its build record: %s' % library)
         contract = self.record['contract']
+        if 'hourly_extra' not in contract:
+            raise KernelError('This build was made by an older MATCRO-point version; rebuild it')
         self.parameter_names = list(contract['parameter_names'])
         self.layout = [tuple(item) for item in contract['state_layout']]
         self.nstate = sum(item[2] for item in self.layout)
@@ -58,20 +61,23 @@ class Kernel(object):
         i32 = np.ctypeslib.ndpointer(dtype=np.int32, flags='F_CONTIGUOUS')
         c_int, c_double = ctypes.c_int, ctypes.c_double
         self.lib.matcro_range.argtypes = [c_int] * 10 + [c_double] * 2 + [f64] * 5 + [i32, f64, f64, i32]
-        self.lib.runner_layout.argtypes = [ctypes.POINTER(c_int)] * 6
-        self.lib.runner_trace_begin.argtypes = [c_int, f64]
-        self.lib.runner_trace_end.argtypes = []
+        self.lib.mp_layout.argtypes = [ctypes.POINTER(c_int)] * 7
+        self.lib.mp_hourly_begin.argtypes = [c_int, f64]
+        self.lib.mp_hourly_end.argtypes = []
+        self.lib.mp_trace_begin.argtypes = [c_int, f64]
+        self.lib.mp_trace_end.argtypes = []
         self.lib.driver_diag_begin.argtypes = [c_int] * 3 + [f64, f64, i32, i32, f64]
         self.lib.driver_diag_daily_begin.argtypes = [c_int, f64]
         self.lib.driver_diag_end.argtypes = []
-        for name in ('matcro_range', 'runner_layout', 'runner_trace_begin', 'runner_trace_end',
+        for name in ('matcro_range', 'mp_layout', 'mp_trace_begin', 'mp_trace_end',
+                     'mp_hourly_begin', 'mp_hourly_end',
                      'driver_diag_begin', 'driver_diag_daily_begin', 'driver_diag_end'):
             getattr(self.lib, name).restype = None
-        sizes = [c_int() for _ in range(6)]
-        self.lib.runner_layout(*[ctypes.byref(s) for s in sizes])
+        sizes = [c_int() for _ in range(7)]
+        self.lib.mp_layout(*[ctypes.byref(s) for s in sizes])
         native = [s.value for s in sizes]
         expected = [len(self.parameter_names), self.nstate, len(schema.FORCING), len(schema.STATIC),
-                    len(schema.OUTPUTS), schema.DAYS]
+                    len(schema.OUTPUTS), schema.DAYS, self.nstate + len(contract['hourly_extra'])]
         if native != expected:
             raise KernelError('Library layout %s differs from its build record %s' % (native, expected))
 
@@ -87,11 +93,19 @@ class Kernel(object):
     def run(self, year, params, latitude, longitude, static, forcing, co2_ppm, wind_height_m,
             start_doy=1, end_doy=365, state=None, outputs=None, styr=None, enyr=None,
             irrigation=0, crop='Soybeans', active=None, trace=True, diagnostics=False,
-            diagnostic_interval=1, season_carry=None):
+            diagnostic_interval=1, season_carry=None, hourly=False,
+            memory_limit_bytes=MEMORY_LIMIT_BYTES):
         """Run model days start_doy..end_doy of one year for n points.
 
         ``state=None`` starts from MATCRO's initial state; pass the returned
         ``state``/``outputs``/``season_carry`` to continue the same points.
+
+        ``trace`` (default on) keeps the day-end state of every day, about
+        0.46 MB per point; ``hourly`` keeps the state and step inputs/fluxes of
+        every hourly step, about 12 MB per point. Both only copy values and do
+        not change results. A call needing more than ``memory_limit_bytes`` for
+        these records is refused: split the points into chunks, turn the
+        records off, or raise the limit deliberately.
         """
         latitude = np.atleast_1d(np.asarray(latitude, dtype=np.float64))
         n = latitude.size
@@ -114,12 +128,24 @@ class Kernel(object):
         active = np.ones(n, np.int32, order='F') if active is None else \
             np.array(active, dtype=np.int32, order='F')
         status = np.zeros(n, np.int32, order='F')
+        nhourly = self.nstate + len(self.record['contract']['hourly_extra'])
+        needed = 8 * n * schema.DAYS * ((self.nstate if trace else 0) +
+                                        (schema.STEPS_PER_DAY * nhourly if hourly else 0))
+        if needed > memory_limit_bytes:
+            raise KernelError('Recording %s for %d points needs %.1f GB (limit %.1f GB). Run the points in '
+                              'chunks, pass trace=False/hourly=False, or raise memory_limit_bytes.'
+                              % ('+'.join(k for k, on in (('trace', trace), ('hourly', hourly)) if on), n,
+                                 needed / 1e9, memory_limit_bytes / 1e9))
         result = {}
         with self._lock:
             if trace:
                 buffer = np.full((n, schema.DAYS, self.nstate), np.nan, order='F')
-                self.lib.runner_trace_begin(n, buffer)
+                self.lib.mp_trace_begin(n, buffer)
                 result['trace'] = buffer
+            if hourly:
+                steps = np.full((n, schema.DAYS, schema.STEPS_PER_DAY, nhourly), np.nan, order='F')
+                self.lib.mp_hourly_begin(n, steps)
+                result['hourly'] = steps
             if diagnostics:
                 spacing = int(diagnostic_interval)
                 if not 1 <= spacing <= schema.DAYS:
@@ -143,7 +169,9 @@ class Kernel(object):
                                       longitude, static, forcing, active, state, outputs, status)
             finally:
                 if trace:
-                    self.lib.runner_trace_end()
+                    self.lib.mp_trace_end()
+                if hourly:
+                    self.lib.mp_hourly_end()
                 if diagnostics:
                     self.lib.driver_diag_end()
             result['seconds'] = time.perf_counter() - stamp
