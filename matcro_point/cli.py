@@ -17,17 +17,10 @@ def _print(value):
 
 
 def cmd_check_source(args):
-    from . import source, generate
-    info = source.check(args.matcro_src)
-    src = Path(info['src'])
-    try:
-        generate.generate(source.normalized_text(src / 'MATCRO.f90'),
-                          source.normalized_text(src / 'SUB_CROP.f90'))
-        info['generator_rules'] = 'match'
-    except generate.SourceChanged as exc:
-        info['generator_rules'] = 'changed: %s' % exc
+    from . import build
+    info = build.assess(args.matcro_src)
     _print(info)
-    return 0 if info['reviewed'] and info['generator_rules'] == 'match' else 1
+    return 0 if info['status'] in ('reviewed', 'science_modified') else 1
 
 
 def cmd_compilers(args):
@@ -43,7 +36,9 @@ def cmd_build(args):
                             bounds_check=not args.no_bounds_check,
                             allow_unreviewed=args.allow_unreviewed, rebuild=args.rebuild)
     record = json.loads((directory / build.RECORD).read_text(encoding='utf-8'))
-    _print({'build_dir': str(directory), 'matcro': record['matcro']['reviewed'],
+    _print({'build_dir': str(directory), 'review_status': record['matcro']['review_status'],
+            'base_reviewed': record['matcro']['base_reviewed'],
+            'changed_files': record['matcro']['changed_files'],
             'git_commit': record['matcro']['git_commit'], 'compiler': record['compiler']})
     return 0
 

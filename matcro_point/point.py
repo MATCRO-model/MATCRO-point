@@ -166,6 +166,9 @@ class PointResult(object):
             ('final_dvs', float(self.columns['DVS'][-1])),
             ('matcro_commit', self.build['matcro']['git_commit']),
             ('matcro_reviewed', self.build['matcro']['reviewed']),
+            ('matcro_review_status', self.build['matcro'].get('review_status')),
+            ('matcro_base_reviewed', self.build['matcro'].get('base_reviewed')),
+            ('matcro_changed_files', self.build['matcro'].get('changed_files')),
             ('compiler', self.build['compiler']['kind'] + ': ' + self.build['compiler']['version']),
             ('package_version', self.build['package_version']),
             ('input_sha256', self.case.fingerprint())])

@@ -10,10 +10,11 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
    `--compiler` or set `MATCRO_POINT_COMPILER` when there are several; macOS:
    gfortran only, see [docs/compilers.md](docs/compilers.md)) and where they want
    results written.
-2. Run `python -m matcro_point check-source --matcro-src <path>`. If
-   `reviewed` is null or `generator_rules` is not `match`, stop and explain: the
-   source differs from every reviewed revision. Do not pass `--allow-unreviewed`
-   unless the user is developing this tool and says so.
+2. Run `python -m matcro_point check-source --matcro-src <path>` and report
+   `status`. `reviewed`: go on. `science_modified`: go on, but tell the user which
+   files differ (`changed_files`) and keep that in every result description.
+   `unreviewed`: stop and explain; do not pass `--allow-unreviewed` unless the
+   user is developing this tool and says so.
 3. `build`, then `selftest` with the user's crop parameter file. Report the build
    directory, MATCRO commit and compiler; they belong in every result description.
 4. To show the input format or confirm the setup, run

@@ -63,17 +63,72 @@ def valid_build(directory):
     return library.is_file() and sha256_file(library) == record['library_sha256']
 
 
+SCIENCE_FILES_NOT_COMPILED = ('SUB_IO.f90',)
+
+
+def assess(matcro_src):
+    """Review status of a MATCRO source tree.
+
+    - ``reviewed``: every file equals a reviewed revision.
+    - ``science_modified``: what the generator takes from MATCRO.f90 equals a
+      reviewed revision (same extraction fingerprint) and every generator anchor
+      matches, but other files or other parts of MATCRO.f90 differ. Typical for
+      research branches that change science modules; builds are allowed and the
+      changed files are recorded in the build and in every run summary.
+    - ``unreviewed``: the extracted main-program code differs from every reviewed
+      revision, or an anchor no longer matches. Needs review (docs/upgrading.md).
+    """
+    info = source.check(matcro_src)
+    src = Path(info['src'])
+    main = source.normalized_text(src / 'MATCRO.f90')
+    try:
+        generate.generate(main, source.normalized_text(src / 'SUB_CROP.f90'))
+        info['extraction_sha256'] = generate.extraction_fingerprint(main)
+        info['generator_rules'] = 'match'
+    except generate.SourceChanged as exc:
+        info['extraction_sha256'] = None
+        info['generator_rules'] = 'changed: %s' % exc
+    info['base_reviewed'], info['changed_files'] = info['reviewed'], []
+    info['changed_files_not_compiled'] = []
+    if info['reviewed'] and info['generator_rules'] == 'match':
+        info['status'] = 'reviewed'
+        return info
+    base = None
+    if info['extraction_sha256']:
+        base = next((e for e in source.reviewed_sources()
+                     if e.get('extraction_sha256') == info['extraction_sha256']), None)
+    if base is None:
+        info['status'] = 'unreviewed'
+        return info
+    info['status'] = 'science_modified'
+    info['base_reviewed'] = base['id']
+    info['changed_files'] = sorted(set(base['files']) ^ set(info['files']) |
+                                   set(n for n in set(base['files']) & set(info['files'])
+                                       if base['files'][n] != info['files'][n]))
+    info['changed_files_not_compiled'] = [n for n in info['changed_files'] if n in SCIENCE_FILES_NOT_COMPILED]
+    return info
+
+
 def build(matcro_src, compiler='auto', root=None, bounds_check=True, allow_unreviewed=False,
           rebuild=False, log=None):
     """Generate, compile and record a kernel. Returns the build directory."""
     log = log or (lambda message: print(message, file=sys.stderr))
-    info = source.check(matcro_src)
-    if not info['reviewed'] and not allow_unreviewed:
+    info = assess(matcro_src)
+    if info['status'] == 'unreviewed' and not allow_unreviewed:
         raise source.SourceError(
-            'This MATCRO source does not match a reviewed revision (nearest: %s; differing files: %s). '
-            'Review the upstream change and the generator rules first (docs/upgrading.md). '
-            'For development only, pass --allow-unreviewed; the build record will say so.'
-            % (info['nearest_reviewed'], ', '.join(info['differs_from_nearest']) or 'unknown'))
+            'The main-program code that MATCRO-point extracts differs from every reviewed revision '
+            '(nearest: %s; differing files: %s; generator rules: %s). Review the change and the '
+            'generator rules first (docs/upgrading.md). For development only, pass --allow-unreviewed; '
+            'the build record will say so.'
+            % (info['nearest_reviewed'], ', '.join(info['differs_from_nearest']) or 'unknown',
+               info['generator_rules']))
+    if info['status'] == 'science_modified':
+        log('Note: science files differ from reviewed revision %s: %s. The extracted main program '
+            'is unchanged, so building is allowed; results are labelled science_modified.'
+            % (info['base_reviewed'], ', '.join(info['changed_files'])))
+        if info['changed_files_not_compiled']:
+            log('Note: %s is not compiled by MATCRO-point (Python does the input reading); '
+                'changes there have no effect here.' % ', '.join(info['changed_files_not_compiled']))
     src = Path(info['src'])
     texts = {name: source.normalized_text(src / name) for name in info['files']}
     entry, crop, contract = generate.generate(texts['MATCRO.f90'], texts['SUB_CROP.f90'])
@@ -126,7 +181,10 @@ def build(matcro_src, compiler='auto', root=None, bounds_check=True, allow_unrev
         'platform': {'system': platform.system(), 'machine': platform.machine(),
                      'python': platform.python_version()},
         'matcro': {'src': info['src'], 'git_commit': info['git_commit'], 'git_dirty': info['git_dirty'],
-                   'reviewed': info['reviewed'], 'files': info['files']},
+                   'review_status': info['status'] if info['status'] != 'unreviewed' else 'unreviewed (allowed)',
+                   'reviewed': info['reviewed'], 'base_reviewed': info['base_reviewed'],
+                   'changed_files': info['changed_files'], 'extraction_sha256': info['extraction_sha256'],
+                   'files': info['files']},
         'compiler': chosen.describe(), 'profile': profile,
         'command': [str(part).replace(str(work), '<build>') for part in command],
         'runtime_dirs': chosen.runtime_dirs,

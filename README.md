@@ -69,9 +69,11 @@ refused with advice to run the points in chunks.
 
 ## What is checked
 
-- `check-source`: normalized SHA256 of each file in `SRC/` (line endings do not
-  matter) against [reviewed_sources.json](matcro_point/reviewed_sources.json),
-  and whether every extraction anchor still matches.
+- `check-source`: compares your `SRC/` with
+  [reviewed_sources.json](matcro_point/reviewed_sources.json) and reports
+  `reviewed` (identical), `science_modified` (science modules changed, the main
+  program code that is extracted is unchanged: builds, and results are labelled
+  with the changed files) or `unreviewed` (refused). See docs/upgrading.md.
 - `selftest`: on a synthetic point, stopping early, resuming, recording
   diagnostics and hiding future weather must all reproduce the full run exactly.
 - Reference comparisons for each reviewed revision are summarized in

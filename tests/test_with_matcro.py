@@ -24,6 +24,28 @@ class WithMatcro(unittest.TestCase):
         self.assertIn('USE mod_driver_diagnostics', crop)
         self.assertEqual(len(contract['state_layout']), 29)
 
+    def test_review_status_of_modified_copies(self):
+        import shutil, tempfile
+        from matcro_point import build as builder
+        self.assertEqual(builder.assess(SRC)['status'], 'reviewed')
+        work = Path(tempfile.mkdtemp())
+        try:
+            shutil.copytree(str(source.find_src(SRC)), str(work / 'SRC'))
+            phsyn = work / 'SRC' / 'SUB_PHSYN.f90'
+            phsyn.write_text(source.normalized_text(phsyn) + '\n! local science edit\n', encoding='utf-8')
+            info = builder.assess(work)
+            self.assertEqual(info['status'], 'science_modified')
+            self.assertEqual(info['changed_files'], ['SUB_PHSYN.f90'])
+            main = work / 'SRC' / 'MATCRO.f90'
+            text = source.normalized_text(main)
+            self.assertEqual(text.count('WND=MAX(WND,0.001D0)'), 1)
+            main.write_text(text.replace('WND=MAX(WND,0.001D0)', 'WND=MAX(WND,0.002D0)'), encoding='utf-8')
+            self.assertEqual(builder.assess(work)['status'], 'unreviewed')
+            with self.assertRaises(source.SourceError):
+                builder.build(work, compiler=os.environ.get('MATCRO_POINT_COMPILER', 'auto'))
+        finally:
+            shutil.rmtree(str(work), ignore_errors=True)
+
     def test_build_and_selftest(self):
         directory = build.build(SRC, compiler=os.environ.get('MATCRO_POINT_COMPILER', 'auto'),
                                 allow_unreviewed=bool(os.environ.get('MATCRO_ALLOW_UNREVIEWED')))

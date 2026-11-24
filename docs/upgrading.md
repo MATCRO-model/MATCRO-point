@@ -4,8 +4,18 @@ MATCRO-point extracts the point/day/hour loop from `SRC/MATCRO.f90` and inserts
 read-only recorder calls into `SUB_CROP.f90`. Science modules are compiled
 unchanged. Two guards stop an unnoticed change:
 
-1. `reviewed_sources.json` lists the normalized SHA256 of every file of each
-   reviewed revision. Any other source is refused unless `--allow-unreviewed`.
+1. `reviewed_sources.json` lists, for each reviewed revision, the normalized
+   SHA256 of every file and an *extraction fingerprint*: a hash of everything the
+   generator takes from `MATCRO.f90` (the daily loop, declarations, crop-parameter
+   list, initial state and outputs; comment lines and spacing ignored).
+   - All files equal a reviewed revision: status `reviewed`.
+   - Only the fingerprint equals: status `science_modified`. Science modules (or
+     parts of the main program the generator does not use, such as I/O or
+     OpenMP directives) were changed, as on research branches. The build is
+     allowed; the changed files are stored in the build record and in every run
+     summary. Interface changes of modules called from the loop fail at compile
+     time. `SUB_IO.f90` is not compiled, so changes there have no effect.
+   - Otherwise: `unreviewed`, refused unless `--allow-unreviewed`.
 2. `generate.py` requires each anchor statement it relies on; a missing or
    duplicated anchor raises `SourceChanged` naming it. It also checks that the
    carried state, its initial values, the crop-parameter list (from the `RDPRM`

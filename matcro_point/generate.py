@@ -12,6 +12,7 @@ these rules (see docs/upgrading.md). Matching anchors are a guard, not a proof
 of scientific equivalence; the regression tests are the second guard.
 """
 import hashlib
+import json
 import re
 
 from . import __version__, schema
@@ -188,13 +189,33 @@ def _state_initialize(values):
     return '\n'.join(lines)
 
 
-def _loop(main):
+def _raw_loop(main):
+    """The daily loop of MATCRO.f90 as extracted, without comment lines."""
     start = '                 DO DOY  = STDD,ENDD'
     end = '                 !! Store state variables'
     i = _one(main, start, 'daily loop')
     j = _one(main, end, 'daily loop end')
-    loop = main[i:j]
-    loop = '\n'.join(line for line in loop.splitlines() if not line.lstrip().startswith('!'))
+    return '\n'.join(line for line in main[i:j].splitlines() if not line.lstrip().startswith('!'))
+
+
+def extraction_fingerprint(main):
+    """SHA256 of everything the generator takes from MATCRO.f90.
+
+    Two MATCRO.f90 files with the same fingerprint give the same generated entry:
+    edits elsewhere in the main program (I/O, logging, OpenMP directives) do not
+    change it. Comment-only lines, trailing spaces and blank lines are ignored.
+    """
+    check_state_transfer(main)
+    check_caller_contract(main)
+    tidy = lambda text: '\n'.join(l.rstrip() for l in text.splitlines() if l.strip())
+    material = {'loop': tidy(_raw_loop(main)), 'declarations': tidy(_declarations(main)),
+                'parameters': parameter_names(main), 'initial_state': initial_state(main),
+                'initial_outputs': initial_outputs(main)}
+    return hashlib.sha256(json.dumps(material, sort_keys=True).encode('utf-8')).hexdigest()
+
+
+def _loop(main):
+    loop = _raw_loop(main)
     # Daily forcing only: keep the interpolation branch of IF(clmTRES<86400).
     loop, count = re.subn(r'IF\(clmTRES<86400\).*?ELSE[^\n]*\n(.*?)END IF', r'\1', loop, flags=re.S)
     if count != 1:

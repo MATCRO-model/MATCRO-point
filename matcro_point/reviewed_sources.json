@@ -16,7 +16,8 @@
         "SUB_RAD.f90": "2830da03187308e5a353425efdd952930b595249ede9d87dc44c9e3051c4a140",
         "SUB_SOIL.f90": "37df9b390f8e2812d9faf7aaab7d1978c767f821c889b6643e468a391b933624",
         "SUB_TINTERP.f90": "0a5b263ba908239838c82556571ce52169bca9f0b6ba59812a6806e85e0f632e"
-      }
+      },
+      "extraction_sha256": "2495e769564ddd50c3151c1d9625eefcb155480961c453cc2a210ced1f9c6cf2"
     }
   ]
 }
