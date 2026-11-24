@@ -118,6 +118,17 @@ class SyntheticExample(unittest.TestCase):
         self.assertAlmostEqual(case.forcing[0, 0] - 273.15, 5.239894, places=6)
 
 
+class SyntheticSites(unittest.TestCase):
+    def test_sites_load_and_pass_checks(self):
+        from matcro_point import checks
+        root = Path(__file__).resolve().parents[1] / 'examples' / 'synthetic_sites'
+        params = CropParameters(np.zeros(3), ['A', 'B', 'PLTDIF'], ['a', 'b', 'PLTDIF'])
+        for name in ('north', 'central', 'south'):
+            case = station_csv.load_case(root / name, params, setting=root / name / 'setting.txt')
+            case.validate()
+            self.assertEqual(checks.check_case(case), [], name)
+
+
 class InputChecks(unittest.TestCase):
     def setUp(self):
         folder = Path(__file__).resolve().parents[1] / 'examples' / 'synthetic_station'

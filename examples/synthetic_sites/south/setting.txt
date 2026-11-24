@@ -1,0 +1,16 @@
+STYR           2001
+ENYR           2001
+STDOY          1
+ENDOY          365
+WEST           130.1500
+WERES          0.5
+SOUTH          33.3500
+NSRES          0.5
+IRR            0
+CRP_Name       Soybeans
+WND_HGT        10.0
+TMP_ADD        273.15
+TMX_ADD        273.15
+TMN_ADD        273.15
+PRC_MUL        1.1574074074074073e-05
+RSD_MUL        11.574074074074074

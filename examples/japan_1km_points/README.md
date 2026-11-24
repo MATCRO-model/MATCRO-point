@@ -12,7 +12,8 @@ folder next to this file.
 
 ```bash
 python examples/japan_1km_points/extract_points.py --data-root <matcro_python_data> --year 2019
-python examples/japan_1km_points/run_points.py --build <build dir> --params <your MATCRO>/PRM/Soybeans.txt
+python examples/run_folders.py --data examples/japan_1km_points/data --build <build dir> \
+    --params <your MATCRO>/PRM/Soybeans.txt
 ```
 
 `extract_points.py` is also an example of a dataset adapter: it states the
