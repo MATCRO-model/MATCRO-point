@@ -118,6 +118,40 @@ class SyntheticExample(unittest.TestCase):
         self.assertAlmostEqual(case.forcing[0, 0] - 273.15, 5.239894, places=6)
 
 
+class InputChecks(unittest.TestCase):
+    def setUp(self):
+        folder = Path(__file__).resolve().parents[1] / 'examples' / 'synthetic_station'
+        names = ['p%d' % i for i in range(3)]
+        self.case = station_csv.load_case(folder, CropParameters(np.zeros(3), ['A', 'B', 'PLTDIF'], names),
+                                          setting=folder / 'setting.txt')
+
+    def codes(self, change):
+        import copy
+        from matcro_point import checks
+        case = copy.deepcopy(self.case)
+        change(case)
+        return set(f['code'] for f in checks.check_case(case))
+
+    def test_clean_example_has_no_findings(self):
+        self.assertEqual(self.codes(lambda c: None), set())
+
+    def test_detects_common_mistakes(self):
+        f = lambda col, factor: (lambda c: c.forcing.__setitem__((slice(None), col), c.forcing[:, col] * factor))
+        self.assertIn('units_TMP', self.codes(lambda c: c.forcing.__setitem__(
+            (slice(None), slice(0, 3)), c.forcing[:, :3] - 273.15)))
+        self.assertIn('units_PRC', self.codes(f(3, 86400)))
+        self.assertIn('units_RSD', self.codes(f(4, 86400 / 1e6)))
+        self.assertIn('units_PRS', self.codes(f(7, 0.01)))
+        self.assertIn('humidity_above_saturation', self.codes(f(5, 3.0)))
+        self.assertIn('tmax_below_tmin', self.codes(lambda c: c.forcing.__setitem__(
+            (slice(None), [1, 2]), c.forcing[:, [2, 1]])))
+        self.assertIn('season_out_of_phase', self.codes(lambda c: setattr(c, 'forcing', np.roll(c.forcing, 182, 0))))
+        self.assertIn('radiation_above_top_of_atmosphere', self.codes(lambda c: setattr(c, 'latitude', 70.0)))
+        self.assertIn('missing_TMP', self.codes(lambda c: c.forcing.__setitem__((200, 0), np.nan)))
+        self.assertIn('thermal_requirement_units', self.codes(lambda c: setattr(c, 'thermal_requirement', 1500.0)))
+        self.assertIn('pltdif_nonzero', self.codes(lambda c: setattr(c, 'params', c.params.copy(PLTDIF=10))))
+
+
 class CommandLine(unittest.TestCase):
     def test_help_exits_cleanly(self):
         with self.assertRaises(SystemExit) as caught:

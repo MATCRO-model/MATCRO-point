@@ -33,6 +33,15 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
 - Parameter changes: `CropParameters.copy(NAME=value)`. Names are the Fortran
   names in `kernel.parameter_names`; file labels also work.
 
+## Inputs from new data sources
+
+Writing code that extracts a point from a gridded dataset is fine, but the
+result must (1) pass `matcro_point.checks.check_case` without errors, with any
+warnings explained to the user, and (2) be compared on one known point with an
+existing, trusted extraction before it is used for experiments. Typical silent
+mistakes: latitude row order, time axis decoding, 29 February, units, masked
+cells replaced by neighbours. Never turn checks off to make a run pass.
+
 ## Scientific guardrails (do not skip)
 
 - Never edit the user's MATCRO source or input data. Never fill missing weather

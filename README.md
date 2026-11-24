@@ -69,6 +69,10 @@ refused with advice to run the points in chunks.
 
 ## What is checked
 
+- Every run first screens its inputs for unit mistakes, swapped columns,
+  impossible radiation for the latitude, humidity above saturation, wrong
+  seasonality and similar slips ([docs/inputs.md](docs/inputs.md)).
+
 - `check-source`: compares your `SRC/` with
   [reviewed_sources.json](matcro_point/reviewed_sources.json) and reports
   `reviewed` (identical), `science_modified` (science modules changed, the main

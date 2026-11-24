@@ -101,6 +101,7 @@ class PointResult(object):
     def __init__(self, case, raw, kernel):
         self.case, self.raw, self.build = case, raw, kernel.record
         self.layout, self.nstate = kernel.layout, kernel.nstate
+        self.findings, self.warnings = [], []
         self.columns = OrderedDict()
         days = np.arange(case.start_doy, case.end_doy + 1)
         self.columns['model_doy'] = days
@@ -171,7 +172,8 @@ class PointResult(object):
             ('matcro_changed_files', self.build['matcro'].get('changed_files')),
             ('compiler', self.build['compiler']['kind'] + ': ' + self.build['compiler']['version']),
             ('package_version', self.build['package_version']),
-            ('input_sha256', self.case.fingerprint())])
+            ('input_sha256', self.case.fingerprint()),
+            ('input_findings', self.findings)])
 
     def hourly_columns(self):
         """Per hourly step (run_point(hourly=True)): model_doy, step 1..24, hour
@@ -212,16 +214,35 @@ class PointResult(object):
         return pandas.DataFrame(self.columns)
 
 
-def run_point(kernel, case, diagnostics=True, hourly=False, allow_unverified_crop=False):
+class InputError(ValueError):
+    """A plausibility check failed (see matcro_point.checks)."""
+
+    def __init__(self, findings):
+        self.findings = findings
+        ValueError.__init__(self, 'Input checks failed: ' + '; '.join(
+            '%s: %s' % (f['code'], f['message']) for f in findings) +
+            '. Fix the inputs, or pass checks=False if you are sure they are right.')
+
+
+def run_point(kernel, case, diagnostics=True, hourly=False, allow_unverified_crop=False, checks=True):
     """Run one PointCase from MATCRO's initial state; returns a PointResult.
 
     The day-end state of every day is always kept (``result.columns``);
-    ``hourly=True`` also keeps every hourly step (``result.hourly_columns()``)."""
+    ``hourly=True`` also keeps every hourly step (``result.hourly_columns()``).
+    Plausibility checks run first: errors stop the run (``InputError``) unless
+    ``checks=False``; warnings are kept in ``result.warnings``."""
+    from . import checks as input_checks
     case.validate(allow_unverified_crop)
+    findings = input_checks.check_case(case)
+    if checks and input_checks.errors(findings):
+        raise InputError(input_checks.errors(findings))
     raw = kernel.run(year=case.year, params=case.param_array(), latitude=[case.latitude],
                      longitude=[case.longitude], static=case.static()[None, :],
                      forcing=case.forcing[None, :, :], co2_ppm=case.co2_ppm,
                      wind_height_m=case.wind_height_m, start_doy=case.start_doy, end_doy=case.end_doy,
                      irrigation=case.irrigation, crop=case.crop, trace=True, diagnostics=diagnostics,
                      hourly=hourly)
-    return PointResult(case, raw, kernel)
+    result = PointResult(case, raw, kernel)
+    result.findings = findings
+    result.warnings = [f for f in findings if f['severity'] == 'warning']
+    return result

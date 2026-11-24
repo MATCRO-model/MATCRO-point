@@ -46,6 +46,30 @@ A `PointCase` is one point and one year.
 - Static validity follows MATCRO: `0 < soil < 12`, `GDHm > 0`, `NFERT > -1`; the
   Python layer additionally rejects negative nitrogen and missing forcing.
 
+## Plausibility checks
+
+`run_point` first runs `matcro_point.checks.check_case`, whatever the data
+source. **Errors** stop the run (`InputError`; `checks=False` or CLI
+`--skip-checks` overrides); **warnings** are returned in `result.warnings` and the
+summary. `python -m matcro_point check-inputs --folder ... --params ...` runs the
+checks alone.
+
+| Code | Severity | Catches |
+|---|---|---|
+| `missing_*`, `range_*` | error (`range_SHM` below 0.1: warning) | missing values, values outside physical bounds |
+| `units_TMP/PRC/RSD/PRS/SHM` | error | °C instead of K, mm/day, MJ m-2 day-1, hPa/kPa, g/kg |
+| `tmax_below_tmin` | error | swapped columns |
+| `radiation_above_top_of_atmosphere` | error | radiation larger than the sun can give at this latitude and day: wrong latitude, units or day order |
+| `humidity_above_saturation` | warning | specific humidity above saturation at TMX on more than 2 % of days: a humidity conversion error upstream |
+| `season_out_of_phase`, `radiation_out_of_phase` | warning | temperature or radiation not following the local seasonal / solar cycle (needs ≥300 days and abs(latitude) ≥ 20) |
+| `tmean_outside_range`, `constant_TMP/RSD` | warning | inconsistent temperatures, fill values |
+| `planting_outside_run`, `thermal_requirement_units`, `nitrogen_units` | warning | crop never planted, degree days instead of degree hours, unit slips |
+| `pltdif_nonzero` | warning | PLTDIF in the crop file shifts planting again |
+
+These are screening rules. They do not detect everything (for example, a
+year with its days in reverse order looks seasonal near mid-year peaks), and an
+unusual real climate can raise a warning.
+
 ## Station folders
 
 `matcro_point.formats.station_csv.load_case(folder, params)` reads

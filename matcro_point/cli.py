@@ -51,6 +51,16 @@ def cmd_selftest(args):
     return 0 if report['passed'] else 1
 
 
+def cmd_check_inputs(args):
+    from . import checks
+    from .formats import station_csv
+    case = station_csv.load_case(args.folder, args.params, setting=args.setting)
+    findings = checks.check_case(case)
+    _print({'case': case.label, 'errors': checks.errors(findings),
+            'warnings': [f for f in findings if f['severity'] == 'warning']})
+    return 1 if checks.errors(findings) else 0
+
+
 def cmd_run_station(args):
     from .formats import station_csv
     from .kernel import Kernel
@@ -59,7 +69,7 @@ def cmd_run_station(args):
     case = station_csv.load_case(args.folder, args.params, setting=args.setting,
                                  names=kernel.parameter_names)
     result = run_point(kernel, case, hourly=bool(args.hourly),
-                       allow_unverified_crop=args.allow_unverified_crop)
+                       allow_unverified_crop=args.allow_unverified_crop, checks=not args.skip_checks)
     if args.daily:
         result.write_csv(args.daily)
     if args.hourly:
@@ -100,6 +110,12 @@ def main(argv=None):
     p.add_argument('--params', required=True, help='crop parameter file, e.g. <MATCRO>/PRM/Soybeans.txt')
     p.set_defaults(func=cmd_selftest)
 
+    p = sub.add_parser('check-inputs', help='plausibility checks of a station folder without running')
+    p.add_argument('--folder', required=True)
+    p.add_argument('--params', required=True)
+    p.add_argument('--setting', help='setting file (default: <folder>/setting_original.txt)')
+    p.set_defaults(func=cmd_check_inputs)
+
     p = sub.add_parser('run-station', help='run one station folder (meteo.csv, site.csv, setting file)')
     p.add_argument('--build', required=True)
     p.add_argument('--folder', required=True)
@@ -109,6 +125,7 @@ def main(argv=None):
     p.add_argument('--hourly', help='also record every hourly step and write it to this CSV')
     p.add_argument('--summary', help='write the summary JSON here as well')
     p.add_argument('--allow-unverified-crop', action='store_true')
+    p.add_argument('--skip-checks', action='store_true', help='run even if input plausibility checks fail')
     p.set_defaults(func=cmd_run_station)
 
     args = parser.parse_args(argv)
