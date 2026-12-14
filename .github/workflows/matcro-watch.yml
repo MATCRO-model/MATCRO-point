@@ -1,0 +1,154 @@
+# Watches the MATCRO source repository. When it has a new commit, checks that
+# MATCRO-point still works with it (check-source, build, selftest; see
+# scripts/matcro_watch.py) and keeps one issue labelled "matcro-watch" up to
+# date. A run fails when MATCRO-point is incompatible, or when MATCRO changed
+# the code MATCRO-point extracts in a new way, so GitHub also e-mails the person
+# who last edited the schedule below (if Actions notifications are on).
+#
+# Setup (repository settings of MATCRO-point):
+#   Secret MATCRO_TOKEN: a fine-grained personal access token with read-only
+#     "Contents" access to the MATCRO repository, or
+#   Secret MATCRO_DEPLOY_KEY: the private half of a read-only deploy key of it.
+#   Optional variables: MATCRO_REPOSITORY (default MATCRO-model/MATCRO),
+#     MATCRO_REF (default main), MATCRO_WATCH_MENTION (e.g. "@name", notified
+#     in the issue).
+# Logs, the job summary and the issue contain commits, file names and rule
+# names, never MATCRO code: compiler output stays on the runner.
+name: matcro-watch
+
+on:
+  schedule:
+    - cron: '23 * * * *'    # hourly; ends within seconds when nothing is new
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Check again even if this MATCRO commit was already checked
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: matcro-watch
+  cancel-in-progress: false
+
+env:
+  MATCRO_REPOSITORY: ${{ vars.MATCRO_REPOSITORY || 'MATCRO-model/MATCRO' }}
+  MATCRO_REF: ${{ vars.MATCRO_REF || 'main' }}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_TOKEN: ${{ secrets.MATCRO_TOKEN != '' }}
+      HAS_KEY: ${{ secrets.MATCRO_DEPLOY_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: MATCRO access
+        id: access
+        run: |
+          if [ "$HAS_TOKEN" = true ] || [ "$HAS_KEY" = true ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "::error::Set the secret MATCRO_TOKEN or MATCRO_DEPLOY_KEY to read $MATCRO_REPOSITORY."
+            exit 1
+          else
+            echo "::warning::No MATCRO_TOKEN or MATCRO_DEPLOY_KEY secret: MATCRO is not watched."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out MATCRO (token)
+        if: env.HAS_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.MATCRO_REPOSITORY }}
+          ref: ${{ env.MATCRO_REF }}
+          token: ${{ secrets.MATCRO_TOKEN }}
+          path: matcro-src
+          persist-credentials: false
+
+      - name: Check out MATCRO (deploy key)
+        if: env.HAS_TOKEN != 'true' && env.HAS_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.MATCRO_REPOSITORY }}
+          ref: ${{ env.MATCRO_REF }}
+          ssh-key: ${{ secrets.MATCRO_DEPLOY_KEY }}
+          path: matcro-src
+          persist-credentials: false
+
+      - name: MATCRO revision
+        id: rev
+        if: steps.access.outputs.ok == 'true'
+        run: echo "sha=$(git -C matcro-src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Already checked?
+        id: seen
+        if: steps.access.outputs.ok == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: matcro-watch-state
+          key: matcro-watch-${{ steps.rev.outputs.sha }}-${{ github.sha }}
+          lookup-only: true
+
+      - name: Decide
+        id: go
+        if: steps.access.outputs.ok == 'true'
+        env:
+          SEEN: ${{ steps.seen.outputs.cache-hit }}
+          FORCE: ${{ inputs.force }}
+          SHA: ${{ steps.rev.outputs.sha }}
+        run: |
+          if [ "$SEEN" = true ] && [ "$FORCE" != true ]; then
+            echo "MATCRO $SHA was already checked with this MATCRO-point commit."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.go.outputs.run == 'true'
+        with:
+          python-version: '3.12'
+
+      - uses: fortran-lang/setup-fortran@v1
+        if: steps.go.outputs.run == 'true'
+        with:
+          compiler: gcc
+          version: '13'
+
+      - name: Check compatibility
+        id: check
+        if: steps.go.outputs.run == 'true'
+        run: |
+          python -m pip install numpy
+          python scripts/matcro_watch.py check --matcro-src matcro-src \
+            --compiler "$(command -v gfortran || command -v "$FC")" --build-root "$RUNNER_TEMP/builds" \
+            --repository "$MATCRO_REPOSITORY" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --out report.json --markdown report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report in an issue
+        if: steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENTION: ${{ vars.MATCRO_WATCH_MENTION }}
+        run: python scripts/matcro_watch.py notify --report report.json --repo "$GITHUB_REPOSITORY" --mention "$MENTION"
+
+      - name: Remember this check
+        if: always() && hashFiles('matcro-watch-state/done') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: matcro-watch-state
+          key: matcro-watch-${{ steps.rev.outputs.sha }}-${{ github.sha }}
+
+      - name: Fail on a problem
+        if: always() && hashFiles('matcro-watch-state/fail') != ''
+        run: |
+          echo "::error::$(cat matcro-watch-state/fail)"
+          exit 1

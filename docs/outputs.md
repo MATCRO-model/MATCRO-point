@@ -7,8 +7,9 @@
 - `harvests`: list of `{slot, yld, laimx, sic, sih}` for every completed harvest;
 - `events`: planting, emergence, flowering, seed filling, allocation and
   senescence transitions and harvest, each with the crop state at that step;
-- `summary()`: key dates, yields and provenance (package version, MATCRO commit
-  and reviewed id, compiler, input SHA256).
+- `summary()`: key dates, yields, the process switch settings used
+  (`processes`; `{}` for MATCRO revisions without switches) and provenance
+  (package version, MATCRO commit and reviewed id, compiler, input SHA256).
 
 ## Daily table
 
@@ -42,7 +43,7 @@ Diagnostic columns (NaN on days outside the growing season):
 |---|---|---|
 | `gpp_mol_m2`, `rsp_mol_m2` | mol CO2 m-2 day-1 | GPP and respiration integrated over emerged steps; ×12 for g C |
 | `lai_integral` | day | ∫LAI dt over the day |
-| `leaf_growth` … `stem_remobilized` | kg ha-1 day-1 | Growth and losses summed over steps |
+| `leaf_growth` … `stem_remobilized` | kg ha-1 day-1 | Growth and losses summed over steps. `leaf_loss` is MATCRO's regular leaf death; the extra self-shading loss (`MATCRO_SELF_SHADING=on`, LAI above 4) is not included, but it is in `WLF`/`WDL` |
 | `*_share_*_mean` | 1 | Mean allocation shares over emerged steps |
 | `wstrs_mean`, `wstrs_min` | 1 | Water stress over the day's steps |
 | `temperature_min`, `temperature_max` | °C | Hourly reconstructed air temperature range |

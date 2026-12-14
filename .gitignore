@@ -28,3 +28,5 @@ example_output/
 
 # Extracted Japan 1-km example data: not redistributable without checking the data terms
 examples/japan_1km_points/data/
+# scripts/matcro_watch.py notify
+matcro-watch-state/

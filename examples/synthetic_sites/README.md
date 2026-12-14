@@ -24,7 +24,7 @@ MJ m-2 day-1, kg/kg, m/s, Pa), `site.csv`, `setting.txt` and `co2_2001.txt`.
 
 ```bash
 python examples/run_folders.py --data examples/synthetic_sites --out example_output \
-    --build <build dir> --params <your MATCRO>/PRM/Soybeans.txt
+    --build <build dir> --params <your MATCRO>/params/crop/Soybeans.txt
 ```
 
 ## Expected result

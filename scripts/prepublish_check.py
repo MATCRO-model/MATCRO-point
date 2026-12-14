@@ -43,10 +43,7 @@ def squash(text):
 
 def matcro_statements(src):
     statements = set()
-    src = source.find_src(src)
-    for path in src.iterdir():
-        if path.suffix.lower() not in ('.f90', '.f', '.inc'):
-            continue
+    for path in source.source_files(src).values():
         for line in source.normalized_text(path).splitlines():
             code = line.split('!', 1)[0] if not line.lstrip().startswith('!') else ''
             code = squash(code)

@@ -79,15 +79,22 @@ def assess(matcro_src):
       revision, or an anchor no longer matches. Needs review (docs/upgrading.md).
     """
     info = source.check(matcro_src)
-    src = Path(info['src'])
-    main = source.normalized_text(src / 'MATCRO.f90')
+    files = source.source_files(matcro_src)
+    main = source.normalized_text(files['MATCRO.f90'])
     try:
-        generate.generate(main, source.normalized_text(src / 'SUB_CROP.f90'))
+        generate.generate(main, source.normalized_text(files['SUB_CROP.f90']))
         info['extraction_sha256'] = generate.extraction_fingerprint(main)
         info['generator_rules'] = 'match'
     except generate.SourceChanged as exc:
         info['extraction_sha256'] = None
         info['generator_rules'] = 'changed: %s' % exc
+    try:
+        info['compiled_files'] = source.compile_order(
+            dict((name, source.normalized_text(path)) for name, path in files.items()))
+    except source.SourceError as exc:
+        info['compiled_files'] = None
+        if info['generator_rules'] == 'match':
+            info['generator_rules'] = 'changed: %s' % exc
     info['base_reviewed'], info['changed_files'] = info['reviewed'], []
     info['changed_files_not_compiled'] = []
     if info['reviewed'] and info['generator_rules'] == 'match':
@@ -129,9 +136,10 @@ def build(matcro_src, compiler='auto', root=None, bounds_check=True, allow_unrev
         if info['changed_files_not_compiled']:
             log('Note: %s is not compiled by MATCRO-point (Python does the input reading); '
                 'changes there have no effect here.' % ', '.join(info['changed_files_not_compiled']))
-    src = Path(info['src'])
-    texts = {name: source.normalized_text(src / name) for name in info['files']}
+    paths = source.source_files(matcro_src)
+    texts = dict((name, source.normalized_text(path)) for name, path in paths.items())
     entry, crop, contract = generate.generate(texts['MATCRO.f90'], texts['SUB_CROP.f90'])
+    compiled = source.compile_order(texts)
     diagnostics = (PACKAGE / 'fortran' / 'diagnostics.f90').read_text(encoding='utf-8')
     generated = {'diagnostics.f90': diagnostics, 'instrumented_SUB_CROP.f90': crop,
                  'matcro_point_entry.f90': entry}
@@ -160,7 +168,7 @@ def build(matcro_src, compiler='auto', root=None, bounds_check=True, allow_unrev
         _write(work / 'generated' / name, text)
     sources = [work / 'generated' / 'diagnostics.f90']
     sources += [work / 'generated' / 'instrumented_SUB_CROP.f90' if name == 'SUB_CROP.f90'
-                else work / 'source' / name for name in source.COMPILED]
+                else work / 'source' / name for name in compiled]
     sources.append(work / 'generated' / 'matcro_point_entry.f90')
     library = work / compilers.library_name()
     command = compilers.command(chosen, sources, work / 'source', work, library, bounds_check)
@@ -184,7 +192,7 @@ def build(matcro_src, compiler='auto', root=None, bounds_check=True, allow_unrev
                    'review_status': info['status'] if info['status'] != 'unreviewed' else 'unreviewed (allowed)',
                    'reviewed': info['reviewed'], 'base_reviewed': info['base_reviewed'],
                    'changed_files': info['changed_files'], 'extraction_sha256': info['extraction_sha256'],
-                   'files': info['files']},
+                   'files': info['files'], 'compiled_files': compiled},
         'compiler': chosen.describe(), 'profile': profile,
         'command': [str(part).replace(str(work), '<build>') for part in command],
         'runtime_dirs': chosen.runtime_dirs,

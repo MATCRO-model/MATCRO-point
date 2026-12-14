@@ -1,11 +1,20 @@
 # Offline tests run everywhere. The build tests need a MATCRO checkout: they run
-# only when the repository secret MATCRO_DEPLOY_KEY (a read-only deploy key of
-# the MATCRO source repository) is configured, and are skipped otherwise.
+# only when the repository secret MATCRO_TOKEN (read-only token) or
+# MATCRO_DEPLOY_KEY (read-only deploy key) of the MATCRO source repository is
+# configured, and are skipped otherwise (for example on pull requests from
+# forks). They test the newest MATCRO commit (variables MATCRO_REPOSITORY,
+# MATCRO_REF; default MATCRO-model/MATCRO, main) and fail only when it is
+# incompatible; an unreviewed but working revision gives a warning.
+# matcro-watch.yml checks new MATCRO commits between pushes.
 name: tests
 
 on:
   push:
   pull_request:
+
+env:
+  MATCRO_REPOSITORY: ${{ vars.MATCRO_REPOSITORY || 'MATCRO-model/MATCRO' }}
+  MATCRO_REF: ${{ vars.MATCRO_REF || 'main' }}
 
 jobs:
   offline:
@@ -30,34 +39,53 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
+      HAS_TOKEN: ${{ secrets.MATCRO_TOKEN != '' }}
       HAS_KEY: ${{ secrets.MATCRO_DEPLOY_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Skip without MATCRO access
-        if: env.HAS_KEY != 'true'
-        run: echo "MATCRO_DEPLOY_KEY is not set; build tests skipped."
+        if: env.HAS_TOKEN != 'true' && env.HAS_KEY != 'true'
+        run: echo "Neither MATCRO_TOKEN nor MATCRO_DEPLOY_KEY is set; build tests skipped."
       - uses: actions/checkout@v4
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_TOKEN == 'true'
         with:
-          repository: MATCRO-model/MATCRO-developmental
+          repository: ${{ env.MATCRO_REPOSITORY }}
+          ref: ${{ env.MATCRO_REF }}
+          token: ${{ secrets.MATCRO_TOKEN }}
+          path: matcro-src
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: env.HAS_TOKEN != 'true' && env.HAS_KEY == 'true'
+        with:
+          repository: ${{ env.MATCRO_REPOSITORY }}
+          ref: ${{ env.MATCRO_REF }}
           ssh-key: ${{ secrets.MATCRO_DEPLOY_KEY }}
           path: matcro-src
+          persist-credentials: false
       - uses: actions/setup-python@v5
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_TOKEN == 'true' || env.HAS_KEY == 'true'
         with:
           python-version: '3.12'
       - uses: fortran-lang/setup-fortran@v1
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_TOKEN == 'true' || env.HAS_KEY == 'true'
         with:
           compiler: gcc
           version: '13'
       - name: Build and self-test with gfortran
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_TOKEN == 'true' || env.HAS_KEY == 'true'
         shell: bash
         run: |
           python -m pip install numpy
           export MATCRO_SRC="$PWD/matcro-src" MATCRO_POINT_COMPILER="$(command -v gfortran || command -v "$FC")"
-          python -m matcro_point check-source --matcro-src "$MATCRO_SRC"
+          python scripts/matcro_watch.py check --matcro-src "$MATCRO_SRC" --fail-on incompatible \
+            --out report.json --markdown report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          if python -c "import json,sys;sys.exit(json.load(open('report.json'))['outcome']!='needs_review')"; then
+            echo "::warning::MATCRO $(git -C matcro-src rev-parse --short HEAD) is not reviewed for MATCRO-point (see the job summary)."
+            export MATCRO_ALLOW_UNREVIEWED=1
+          fi
           python -m unittest discover -s tests -t . -v
-          build=$(python -m matcro_point build --matcro-src "$MATCRO_SRC" | python -c "import json,sys;print(json.load(sys.stdin)['build_dir'])")
-          python examples/synthetic_station/run_example.py --build "$build" --params "$MATCRO_SRC/PRM/Soybeans.txt" --out example_output
+          build=$(python -m matcro_point build --matcro-src "$MATCRO_SRC" ${MATCRO_ALLOW_UNREVIEWED:+--allow-unreviewed} \
+                  | python -c "import json,sys;print(json.load(sys.stdin)['build_dir'])")
+          params=$(python -c "import sys;from matcro_point import source;print(source.crop_parameter_file(sys.argv[1]))" "$MATCRO_SRC")
+          python examples/synthetic_station/run_example.py --build "$build" --params "$params" --out example_output
