@@ -12,6 +12,7 @@ import json
 import os
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -45,8 +46,9 @@ class Kernel(object):
         if sha256_file(library) != self.record['library_sha256']:
             raise KernelError('Library checksum differs from its build record: %s' % library)
         contract = self.record['contract']
-        if 'hourly_extra' not in contract:
+        if 'process_switches' not in contract:
             raise KernelError('This build was made by an older MATCRO-point version; rebuild it')
+        self.process_switches = list(contract['process_switches'])
         self.parameter_names = list(contract['parameter_names'])
         self.layout = [tuple(item) for item in contract['state_layout']]
         self.nstate = sum(item[2] for item in self.layout)
@@ -60,8 +62,9 @@ class Kernel(object):
         f64 = np.ctypeslib.ndpointer(dtype=np.float64, flags='F_CONTIGUOUS')
         i32 = np.ctypeslib.ndpointer(dtype=np.int32, flags='F_CONTIGUOUS')
         c_int, c_double = ctypes.c_int, ctypes.c_double
-        self.lib.matcro_range.argtypes = [c_int] * 10 + [c_double] * 2 + [f64] * 5 + [i32, f64, f64, i32]
-        self.lib.mp_layout.argtypes = [ctypes.POINTER(c_int)] * 7
+        self.lib.matcro_range.argtypes = ([c_int] * 10 + [c_double] * 2 + [i32] + [f64] * 5 +
+                                          [i32, f64, f64, i32])
+        self.lib.mp_layout.argtypes = [ctypes.POINTER(c_int)] * 8
         self.lib.mp_hourly_begin.argtypes = [c_int, f64]
         self.lib.mp_hourly_end.argtypes = []
         self.lib.mp_trace_begin.argtypes = [c_int, f64]
@@ -73,17 +76,51 @@ class Kernel(object):
                      'mp_hourly_begin', 'mp_hourly_end',
                      'driver_diag_begin', 'driver_diag_daily_begin', 'driver_diag_end'):
             getattr(self.lib, name).restype = None
-        sizes = [c_int() for _ in range(7)]
+        sizes = [c_int() for _ in range(8)]
         self.lib.mp_layout(*[ctypes.byref(s) for s in sizes])
         native = [s.value for s in sizes]
         expected = [len(self.parameter_names), self.nstate, len(schema.FORCING), len(schema.STATIC),
-                    len(schema.OUTPUTS), schema.DAYS, self.nstate + len(contract['hourly_extra'])]
+                    len(schema.OUTPUTS), schema.DAYS, self.nstate + len(contract['hourly_extra']),
+                    len(self.process_switches)]
         if native != expected:
             raise KernelError('Library layout %s differs from its build record %s' % (native, expected))
 
     @property
     def nparam(self):
         return len(self.parameter_names)
+
+    def process_settings(self, processes=None):
+        """{environment variable: value} for every process switch of this build.
+
+        ``processes`` maps MATCRO's environment variable names (``MATCRO_`` may be
+        left out, any case) to one of the values MATCRO accepts, or to True/False.
+        Switches not given keep MATCRO's default (the variable unset). Values are
+        reported with the first name MATCRO accepts for that setting."""
+        known = dict((s['environment'].upper(), s) for s in self.process_switches)
+        chosen = {}
+        for key, value in (processes or {}).items():
+            name = key.upper() if key.upper().startswith('MATCRO_') else 'MATCRO_' + key.upper()
+            if name not in known:
+                raise KernelError('Unknown process switch %r; this build has %s' % (
+                    key, ', '.join(sorted(known)) or 'none (the MATCRO revision has no switches)'))
+            switch = known[name]
+            if isinstance(value, (bool, np.bool_)):
+                chosen[name] = bool(value)
+            elif str(value).strip().lower() in switch['values']:
+                chosen[name] = switch['values'][str(value).strip().lower()]
+            else:
+                raise KernelError('%s must be one of %s (or True/False), got %r'
+                                  % (name, ', '.join(switch['values']), value))
+        settings = OrderedDict()
+        for switch in self.process_switches:
+            on = chosen.get(switch['environment'].upper(), switch['default'])
+            settings[switch['environment']] = next(label for label, v in switch['values'].items() if v == on)
+        return settings
+
+    def _switch_array(self, processes):
+        settings = self.process_settings(processes)
+        values = [int(s['values'][settings[s['environment']]]) for s in self.process_switches]
+        return np.array(values or [0], dtype=np.int32, order='F')
 
     def new_outputs(self, npoints, nyld):
         outputs = np.empty((npoints, nyld, len(schema.OUTPUTS)), order='F')
@@ -93,12 +130,14 @@ class Kernel(object):
     def run(self, year, params, latitude, longitude, static, forcing, co2_ppm, wind_height_m,
             start_doy=1, end_doy=365, state=None, outputs=None, styr=None, enyr=None,
             irrigation=0, crop='Soybeans', active=None, trace=True, diagnostics=False,
-            diagnostic_interval=1, season_carry=None, hourly=False,
+            diagnostic_interval=1, season_carry=None, hourly=False, processes=None,
             memory_limit_bytes=MEMORY_LIMIT_BYTES):
         """Run model days start_doy..end_doy of one year for n points.
 
         ``state=None`` starts from MATCRO's initial state; pass the returned
         ``state``/``outputs``/``season_carry`` to continue the same points.
+        ``processes`` selects MATCRO's run-time process switches (see
+        ``process_settings``); a continued run must use the same settings.
 
         ``trace`` (default on) keeps the day-end state of every day, about
         0.46 MB per point; ``hourly`` keeps the state and step inputs/fluxes of
@@ -117,6 +156,7 @@ class Kernel(object):
                        'forcing')
         if crop not in schema.CROPS:
             raise KernelError('crop must be one of %s' % (schema.CROPS,))
+        switches = self._switch_array(processes)
         styr = year if styr is None else int(styr)
         enyr = year if enyr is None else int(enyr)
         nyld = enyr - styr + 3
@@ -165,7 +205,7 @@ class Kernel(object):
             try:
                 self.lib.matcro_range(n, nyld, int(year), styr, enyr, initialize, int(irrigation),
                                       schema.CROPS.index(crop) + 1, int(start_doy), int(end_doy),
-                                      float(co2_ppm), float(wind_height_m), params, latitude,
+                                      float(co2_ppm), float(wind_height_m), switches, params, latitude,
                                       longitude, static, forcing, active, state, outputs, status)
             finally:
                 if trace:
@@ -180,7 +220,8 @@ class Kernel(object):
             i, s = bad[0]
             raise KernelError('Point %d not run: %s (%d of %d points failed)'
                               % (i, schema.STATUS.get(s, 'status %d' % s), len(bad), n))
-        result.update(state=state, outputs=outputs, status=status)
+        result.update(state=state, outputs=outputs, status=status,
+                      processes=self.process_settings(processes))
         if diagnostics:
             if (pc < 0).any() or (ec < 0).any():
                 raise KernelError('Diagnostic buffer capacity exceeded; use a longer interval')

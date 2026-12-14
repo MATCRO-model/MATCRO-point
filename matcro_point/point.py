@@ -16,12 +16,16 @@ from .params import CropParameters
 
 
 class PointCase(object):
-    """One point, one year. Forcing is (365, 9) in model units (schema.FORCING_UNITS)."""
+    """One point, one year. Forcing is (365, 9) in model units (schema.FORCING_UNITS).
+
+    ``processes`` sets MATCRO's run-time process switches by their environment
+    variable names, e.g. ``{'MATCRO_C3_LIMITATION': 'min'}``; unset switches keep
+    MATCRO's defaults. MATCRO-point does not read these environment variables."""
 
     def __init__(self, year, latitude, longitude, forcing, soil_class, planting_doy, harvest_doy,
                  thermal_requirement, nitrogen_kg_ha, params, co2_ppm, vsat=0.0,
                  wind_height_m=10.0, irrigation=0, crop='Soybeans', start_doy=1, end_doy=365,
-                 label=None):
+                 label=None, processes=None):
         self.year, self.latitude, self.longitude = int(year), float(latitude), float(longitude)
         self.forcing = np.array(forcing, dtype=np.float64)
         if self.forcing.shape != (schema.DAYS, len(schema.FORCING)):
@@ -32,6 +36,7 @@ class PointCase(object):
         self.params, self.co2_ppm = params, float(co2_ppm)
         self.wind_height_m, self.irrigation, self.crop = float(wind_height_m), int(irrigation), crop
         self.start_doy, self.end_doy, self.label = int(start_doy), int(end_doy), label
+        self.processes = dict(processes or {})
 
     def static(self):
         return np.array([self.soil_class, self.planting_doy, self.harvest_doy, self.thermal_requirement,
@@ -70,6 +75,9 @@ class PointCase(object):
                                 self.irrigation, self.start_doy, self.end_doy], dtype=np.float64)):
             digest.update(np.nan_to_num(np.ascontiguousarray(array), nan=-99999.0).tobytes())
         digest.update(self.crop.encode())
+        if self.processes:
+            digest.update(repr(sorted((str(k).upper(), str(v).lower())
+                                      for k, v in self.processes.items())).encode())
         return digest.hexdigest()
 
 
@@ -165,6 +173,7 @@ class PointResult(object):
             ('harvest_doy', first('harvest')),
             ('max_day_end_lai', float(np.nanmax(lai)) if np.isfinite(lai).any() else None),
             ('final_dvs', float(self.columns['DVS'][-1])),
+            ('processes', self.raw.get('processes')),
             ('matcro_commit', self.build['matcro']['git_commit']),
             ('matcro_reviewed', self.build['matcro']['reviewed']),
             ('matcro_review_status', self.build['matcro'].get('review_status')),
@@ -241,7 +250,7 @@ def run_point(kernel, case, diagnostics=True, hourly=False, allow_unverified_cro
                      forcing=case.forcing[None, :, :], co2_ppm=case.co2_ppm,
                      wind_height_m=case.wind_height_m, start_doy=case.start_doy, end_doy=case.end_doy,
                      irrigation=case.irrigation, crop=case.crop, trace=True, diagnostics=diagnostics,
-                     hourly=hourly)
+                     hourly=hourly, processes=case.processes)
     result = PointResult(case, raw, kernel)
     result.findings = findings
     result.warnings = [f for f in findings if f['severity'] == 'warning']

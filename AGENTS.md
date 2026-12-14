@@ -5,7 +5,8 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
 
 ## Before running anything
 
-1. Ask where the user's MATCRO checkout is (the folder containing `SRC/`), which
+1. Ask where the user's MATCRO checkout is (the folder containing `src/` and
+   `include/`, or `SRC/` in older research repositories), which
    compiler they want (`python -m matcro_point compilers` lists them; pass
    `--compiler` or set `MATCRO_POINT_COMPILER` when there are several; macOS:
    gfortran only, see [docs/compilers.md](docs/compilers.md)) and where they want
@@ -15,7 +16,8 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
    files differ (`changed_files`) and keep that in every result description.
    `unreviewed`: stop and explain; do not pass `--allow-unreviewed` unless the
    user is developing this tool and says so.
-3. `build`, then `selftest` with the user's crop parameter file. Report the build
+3. `build`, then `selftest` with the user's crop parameter file
+   (`params/crop/<Crop>.txt`, older checkouts `PRM/<Crop>.txt`). Report the build
    directory, MATCRO commit and compiler; they belong in every result description.
 4. To show the input format or confirm the setup, run
    `examples/synthetic_station/run_example.py` and compare with its README. Its
@@ -34,6 +36,11 @@ MATCRO source** and runs single-point simulations. Reply in the user's language.
   points keep the default records off or run in chunks (see docs/outputs.md).
 - Parameter changes: `CropParameters.copy(NAME=value)`. Names are the Fortran
   names in `kernel.parameter_names`; file labels also work.
+- Process switches (MATCRO revisions that have them): `PointCase(...,
+  processes={'MATCRO_C3_LIMITATION': 'min'})`, CLI `--process NAME=VALUE`;
+  `kernel.process_settings()` lists names, values and defaults. Environment
+  variables are not read. State the settings (`summary()['processes']`) with
+  every result, and compare switch settings only within one build.
 
 ## Inputs from new data sources
 
@@ -66,6 +73,9 @@ cells replaced by neighbours. Never turn checks off to make a run pass.
 Code in `matcro_point/` (Python 3.8+, NumPy only); tests:
 `python -m unittest discover -s tests -t .` (set `MATCRO_SRC` to include build
 tests). **Never commit MATCRO source, generated Fortran, libraries, input data,
-observations, user names, host names or local paths.** Generated files belong
-in build directories only. When MATCRO changes, follow
-[docs/upgrading.md](docs/upgrading.md).
+observations, user names, host names or local paths**, and never put MATCRO code
+in issues, CI logs or error messages (this repository is public). Generated
+files belong in build directories only. When MATCRO changes, follow
+[docs/upgrading.md](docs/upgrading.md); `scripts/matcro_watch.py check` runs the
+compatibility check that the `matcro-watch` workflow runs for every new MATCRO
+commit.

@@ -7,7 +7,9 @@ Checks that need only a built kernel and a crop parameter file:
 4. recording diagnostics or hourly steps does not change any state or output,
    and the last hourly step of each day equals the day-end state;
 5. weather after the stopping day is not read (NaN there changes nothing),
-   apart from the documented next-day Tmin interpolation boundary.
+   apart from the documented next-day Tmin interpolation boundary;
+6. for MATCRO revisions with run-time process switches: passing the defaults
+   explicitly changes nothing, and flipping every switch changes the run.
 These are consistency checks of MATCRO-point, not a validation of MATCRO.
 """
 from collections import OrderedDict
@@ -78,6 +80,16 @@ def run(kernel, params_path):
     blind[:, 364, 1:3] = forcing[:, 364, 1:3]    # MATCRO wraps day 1's previous day to day 365
     cut = kernel.run(forcing=blind, end_doy=end, trace=False, **common)
     checks['future_weather_not_read'] = bool(np.array_equal(cut['state'][0], raw['trace'][0, end - 1]))
+    if kernel.process_switches:
+        # Plumbing only: the defaults passed explicitly change nothing, and the
+        # opposite of every switch reaches the model (results differ).
+        defaults = kernel.process_settings()
+        same = kernel.run(forcing=forcing, trace=True, processes=defaults, **common)
+        checks['explicit_default_processes_reproduce_run'] = bool(
+            np.array_equal(same['trace'], raw['trace']) and np.array_equal(same['outputs'], raw['outputs']))
+        flipped = dict((s['environment'], not s['default']) for s in kernel.process_switches)
+        other = kernel.run(forcing=forcing, trace=True, processes=flipped, **common)
+        checks['process_switches_reach_model'] = bool(not np.array_equal(other['trace'], raw['trace']))
     summary = full.summary()
     return OrderedDict([('passed', all(checks.values())), ('checks', checks),
                         ('synthetic_yield', summary['harvests'][0]['yld'] if summary['harvests'] else None),

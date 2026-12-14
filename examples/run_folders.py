@@ -1,7 +1,7 @@
 """Run every station folder inside a directory and summarize.
 
     python examples/run_folders.py --data examples/synthetic_sites --build <build dir> \
-        --params <your MATCRO>/PRM/Soybeans.txt [--out <output dir>]
+        --params <your MATCRO>/params/crop/Soybeans.txt [--out <output dir>]
 
 A station folder holds meteo.csv, site.csv, setting.txt and co2_<year>.txt.
 Writes <name>_daily.csv per folder and summary.json into --out (default: --data).

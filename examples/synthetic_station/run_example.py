@@ -1,7 +1,7 @@
 """Run the synthetic station example, plus a one-parameter variation.
 
     python examples/synthetic_station/run_example.py --build <build dir> \
-        --params <your MATCRO>/PRM/Soybeans.txt [--out example_output]
+        --params <your MATCRO>/params/crop/Soybeans.txt [--out example_output]
 
 Writes daily tables (CSV) and a summary JSON to --out, and prints the summary.
 """

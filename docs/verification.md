@@ -1,5 +1,32 @@
 # Verification record
 
+## Generator 3 (2026-12-14): MATCRO layout, process switches, new guards
+
+Generator 3 reads the `src/` + `include/` layout, compiles modules in dependency
+order, passes MATCRO's run-time process switches in from Python and switches
+MATCRO's own point outputs off, inserts hooks after whole (continued) CALL
+statements, and refuses loops that read variables set only before the loop.
+
+1. **main-4e7c079 with generator 3 against generator 2**, ifx 2026.1.1: the
+   selftest case (two parameter sets), the three synthetic sites and the
+   synthetic station, with diagnostics and the hourly record: every daily state,
+   hourly step, output, diagnostic period, event and season carry is
+   **bit-identical**. The extraction fingerprint of `main-4e7c079` is unchanged.
+2. **MATCRO `afa2248` (MATCRO-model/MATCRO main, 2026-12-14), not reviewed.**
+   Generator rules match; builds with ifx 2026.1.1 and gfortran 16.2.0 (WinLibs);
+   `selftest` passes with both, including the two process-switch checks; ifx
+   and gfortran agree to 1.4e-12 relative on the six cases above (default
+   switches). **Not yet compared with the original MATCRO program**, so it is not
+   in `reviewed_sources.json`: builds need `--allow-unreviewed` and the watch
+   reports `needs_review`. Science changed against `main-4e7c079` even with all
+   switches off (yields of the cases above differ by up to 65 %), so the
+   previous reviewed build is no reference for it.
+3. Simulated MATCRO changes (copies of `afa2248`) are reported by
+   `scripts/matcro_watch.py check` as `incompatible`: a new logical variable read
+   in the loop and a new real variable set only before the loop (generator
+   rules), a syntax error in a science module and an extra argument in the SOIL
+   call (compilation).
+
 ## main-4e7c079 (2026-11-24, MATCRO-point 0.1.0, generators 1 and 2)
 
 Runner built on Windows 11 with Intel ifx 2026.1.1 and with gfortran 16.2.0

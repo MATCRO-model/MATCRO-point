@@ -18,6 +18,28 @@ A `PointCase` is one point and one year.
 | `irrigation` | MATCRO `IRR` code (0 = rainfed) | `IRR` |
 | `crop` | `Soybeans` (verified); `Rice`, `Wheat`, `Maize`, `Barley` unverified | `CRP_NAME` |
 | `start_doy`, `end_doy` | Model days to simulate | `STDOY`, `ENDOY` |
+| `processes` | Run-time process switches, `{name: value}`; empty = MATCRO defaults | `MATCRO_*` environment variables |
+
+## Process switches
+
+MATCRO revisions with run-time process switches (environment variables such as
+`MATCRO_C3_LIMITATION`) expose them to MATCRO-point. The switch names, accepted
+values and defaults are read from your `MATCRO.f90` at build time;
+`python -m matcro_point build` prints them, and `Kernel.process_settings()`
+returns the settings of a run. Use MATCRO's own names and values:
+
+```python
+case = PointCase(..., processes={'MATCRO_C3_LIMITATION': 'min', 'MATCRO_SELF_SHADING': 'off'})
+```
+
+`MATCRO_` may be left out, names are not case sensitive, and `True`/`False`
+select the "on"/"off" setting. CLI: `run-station --process MATCRO_C3_LIMITATION=min`.
+MATCRO-point never reads these environment variables, so a run depends only on
+its inputs; the settings used are in the summary (`processes`). MATCRO's own
+optional point output files and paired comparisons (`MATCRO_DAILY_*`,
+`MATCRO_*_COMPARE`) are always off; MATCRO-point records the same quantities
+itself. Revisions without switches (such as `main-4e7c079`) accept no
+`processes`.
 
 ## Forcing columns (model units)
 

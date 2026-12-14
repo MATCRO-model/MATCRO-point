@@ -8,9 +8,16 @@ Decisions for the MATCRO team (not for this repository alone):
    a descriptive name; error messages then name the anchor instead of quoting it.
 2. **Licence** of this repository (MIT is used so far, as in MATCRO-runcheck) and
    of MATCRO itself.
-3. **CI access.** For the build tests in `.github/workflows/tests.yml`, an
-   organization admin adds a read-only deploy key to the MATCRO source
-   repository and stores its private key as the secret `MATCRO_DEPLOY_KEY` here.
+3. **CI access.** The build tests in `.github/workflows/tests.yml` and the
+   hourly `matcro-watch` workflow read the MATCRO source repository with one of
+   two secrets of this repository: `MATCRO_TOKEN`, a fine-grained personal
+   access token with read-only *Contents* access to that repository only (any
+   member with read access can create it; the organization may have to approve
+   it), or `MATCRO_DEPLOY_KEY`, the private half of a read-only deploy key that a
+   MATCRO admin adds there. Optional variables: `MATCRO_REPOSITORY`,
+   `MATCRO_REF`, `MATCRO_WATCH_MENTION`. Secrets are not given to pull requests
+   from forks. GitHub pauses scheduled workflows of a public repository after
+   60 days without activity; re-enable `matcro-watch` in the Actions tab then.
 
 Steps:
 

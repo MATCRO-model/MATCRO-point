@@ -39,7 +39,10 @@ def cmd_build(args):
     _print({'build_dir': str(directory), 'review_status': record['matcro']['review_status'],
             'base_reviewed': record['matcro']['base_reviewed'],
             'changed_files': record['matcro']['changed_files'],
-            'git_commit': record['matcro']['git_commit'], 'compiler': record['compiler']})
+            'git_commit': record['matcro']['git_commit'], 'compiler': record['compiler'],
+            'process_switches': dict((s['environment'], {'values': sorted(s['values']), 'default': next(
+                label for label, on in s['values'].items() if on == s['default'])})
+                for s in record['contract']['process_switches'])})
     return 0
 
 
@@ -68,6 +71,11 @@ def cmd_run_station(args):
     kernel = Kernel(args.build)
     case = station_csv.load_case(args.folder, args.params, setting=args.setting,
                                  names=kernel.parameter_names)
+    for item in args.process or []:
+        name, sep, value = item.partition('=')
+        if not sep:
+            raise ValueError('--process expects NAME=VALUE, got %r' % item)
+        case.processes[name.strip()] = value.strip()
     result = run_point(kernel, case, hourly=bool(args.hourly),
                        allow_unverified_crop=args.allow_unverified_crop, checks=not args.skip_checks)
     if args.daily:
@@ -87,7 +95,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command')
 
     p = sub.add_parser('check-source', help='fingerprint a MATCRO source tree and test the generator rules')
-    p.add_argument('--matcro-src', required=True, help='MATCRO repository root or its SRC directory')
+    p.add_argument('--matcro-src', required=True,
+                   help='MATCRO repository root, or its source directory (src/ or SRC/)')
     p.set_defaults(func=cmd_check_source)
 
     p = sub.add_parser('compilers', help='list installed Fortran compilers')
@@ -107,7 +116,8 @@ def main(argv=None):
 
     p = sub.add_parser('selftest', help='consistency checks on a synthetic point')
     p.add_argument('--build', required=True, help='build directory printed by `build`')
-    p.add_argument('--params', required=True, help='crop parameter file, e.g. <MATCRO>/PRM/Soybeans.txt')
+    p.add_argument('--params', required=True,
+                   help='crop parameter file, e.g. <MATCRO>/params/crop/Soybeans.txt (older: PRM/)')
     p.set_defaults(func=cmd_selftest)
 
     p = sub.add_parser('check-inputs', help='plausibility checks of a station folder without running')
@@ -126,6 +136,9 @@ def main(argv=None):
     p.add_argument('--summary', help='write the summary JSON here as well')
     p.add_argument('--allow-unverified-crop', action='store_true')
     p.add_argument('--skip-checks', action='store_true', help='run even if input plausibility checks fail')
+    p.add_argument('--process', action='append', metavar='NAME=VALUE',
+                   help='MATCRO process switch, e.g. MATCRO_C3_LIMITATION=min (repeatable; '
+                        'environment variables are not read)')
     p.set_defaults(func=cmd_run_station)
 
     args = parser.parse_args(argv)
